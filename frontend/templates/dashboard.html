@@ -149,6 +149,50 @@ code { background: var(--surface2); border-radius: 5px; padding: 1px 5px; font-s
 #checkbar .help { display: none; color: var(--yellow); font-size: .9rem; line-height: 1.4; }
 #checkbar.wrong .help { display: block; }
 body.checking main { padding-bottom: 230px; }
+/* Wiring screen */
+.wire { gap: 12px; }
+.wsvg { width: 100%; max-width: 680px; height: auto; display: block; margin: 4px auto; }
+.wsvg .wbody { fill: #1c1c1c; stroke: #3a3a3a; stroke-width: 2; }
+.wsvg .lane { fill: #262626; stroke: #333; }
+.wsvg .fin { fill: #8a6a32; }
+.wsvg .screw { fill: #9ca3af; stroke: #111; }
+.wsvg .sock { fill: #0b0b0b; stroke: #555; }
+.wsvg .wfix .pin { fill: #2f6b3f; stroke: #111; }
+.wsvg text { fill: var(--text); font-size: 13px; }
+.wsvg .wl { fill: var(--dim); font-size: 12px; }
+.wsvg .sm { font-size: 10.5px; }
+.wsvg .wv { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.wsvg .wm { font-size: 24px; font-weight: 700; fill: #d4d4d4; }
+.wsvg .c { text-anchor: middle; }
+.wp { cursor: pointer; outline: none; }
+.wp .pin, .wp .lane { stroke: #111; stroke-width: 1.5; transition: filter .15s; }
+.wp:hover .pin, .wp:focus-visible .pin { filter: brightness(1.3); }
+.wp.sel .pin, .wp.sel .lane { stroke: #fff; stroke-width: 3; }
+.wp.st-ok .pin { fill: var(--green); }   .wp.st-ok .lane { fill: #12301d; }
+.wp.st-idle .pin { fill: var(--blue); }  .wp.st-idle .lane { fill: #14223a; }
+.wp.st-warn .pin { fill: var(--orange); } .wp.st-warn .lane { fill: #3a2010; }
+.wp.st-none .pin { fill: #4a4a4a; }
+.wp .jst { fill: #e5e5e5; }
+.wp.st-ok .jst { fill: var(--green); } .wp.st-warn .jst { fill: var(--orange); } .wp.st-idle .jst { fill: var(--blue); }
+.wlegend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .85rem; color: var(--dim); }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; background: #4a4a4a; vertical-align: -1px; }
+.st-ok .dot { background: var(--green); } .st-idle .dot { background: var(--blue); }
+.st-warn .dot { background: var(--orange); }
+.wdetail { border: 1px solid var(--border); border-left: 4px solid #4a4a4a; border-radius: 10px; padding: 12px 14px;
+  display: grid; gap: 10px; background: var(--surface2); }
+.wdetail.st-ok { border-left-color: var(--green); } .wdetail.st-idle { border-left-color: var(--blue); }
+.wdetail.st-warn { border-left-color: var(--orange); }
+.wd-read { font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.wlist { display: grid; gap: 4px; }
+.wrow { display: grid; grid-template-columns: 18px 76px 1fr auto minmax(0, 140px); gap: 8px; align-items: center; text-align: left;
+  background: transparent; border: 1px solid transparent; border-radius: 8px; padding: 6px 8px; }
+.wrow:hover { background: var(--surface2); }
+.wrow.sel { border-color: var(--border); background: var(--surface2); }
+.wrow > span:nth-child(2) { white-space: nowrap; }
+.wrow .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wrow .a { font-variant-numeric: tabular-nums; }
+.wrow .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 560px) { .wrow { grid-template-columns: 18px 64px 1fr auto; } .wrow > .muted { grid-column: 3 / -1; margin-top: -4px; } .wrow > .muted:empty { display: none; } }
 </style>
 </head>
 <body>
@@ -172,6 +216,7 @@ body.checking main { padding-bottom: 230px; }
   <section class="screen" id="s-baro"></section>
   <section class="screen" id="s-tilt"></section>
   <section class="screen" id="s-sensors"></section>
+  <section class="screen" id="s-wiring"></section>
   <section class="screen" id="s-alarms"></section>
   <section class="screen" id="s-system"></section>
 </main>
@@ -240,7 +285,7 @@ const kv = (k, v, cls = "") => `<div class="kv"><span class="k">${esc(k)}</span>
 const SCREENS = [
   ["home", "Home"], ["batteries", "Batteries"], ["tanks", "Tanks"], ["temps", "Temperatures"],
   ["currents", "Current sensors"], ["baro", "Barograph"], ["tilt", "Inclinometer"],
-  ["sensors", "User sensors"], ["alarms", "Alarms"], ["system", "System"],
+  ["sensors", "User sensors"], ["wiring", "Wiring"], ["alarms", "Alarms"], ["system", "System"],
 ];
 let current = location.hash.slice(1) || "home";
 $("nav").innerHTML = SCREENS.map(([id, label]) =>
@@ -482,6 +527,7 @@ const R = {
       <div class="tile"><div class="lbl">Resistive inputs</div>${r.length ? r.map(x =>
         row(x.name, x.connected ? x.ohm + " Ω" : "not connected", x.connected)).join("") : `<div class="muted">None</div>`}</div>`;
   },
+  wiring() { return wiringScreen(); },
   alarms() {
     const act = S.alarms || [];
     let h = `<div class="tile full"><div class="lbl">Active alarms</div>` + (act.length ? act.map(a =>
@@ -525,8 +571,213 @@ ${esc((p.internal_raw || []).map((r, i) => r ? `pico_internal[${i}] ${r.hex} s=$
   },
 };
 
+// ── Wiring: each Simarine module drawn with its ports ──────────────────────
+// Layouts follow Simarine's SCQ25T and SC303/SC503 manuals, redrawn and not
+// to scale. Which sensor sits on which port, and what it feeds, comes from
+// the Pico itself (the module, port and link properties of each sensor).
+let wireSel = null;   // "<module>:<kind>:<port>"
+const WIRE_MODELS = {
+  SCQ25T: {current: 4, voltage: 3, resistive: 4, vmax: 35},
+  SCQ25: {current: 4, voltage: 0, resistive: 0},
+  SCQ50: {current: 4, voltage: 0, resistive: 0},
+  SC303: {current: 1, voltage: 2, resistive: 3, vmax: 70},
+  SC503: {current: 1, voltage: 2, resistive: 3, vmax: 70},
+};
+const WIRE_SCREEN = {battery: "batteries", tank: "tanks", temperature: "temps"};
+
+function wiringModules() {
+  const mods = new Map();
+  for (const [group, kind] of [["currents", "current"], ["voltages", "voltage"], ["resistive", "resistive"]])
+    for (const d of S[group] || []) {
+      if (d.module == null) continue;
+      if (!mods.has(d.module)) mods.set(d.module, {ref: d.module, model: d.module_model || "module",
+        name: d.module_name || "Module", ports: {current: {}, voltage: {}, resistive: {}}});
+      mods.get(d.module).ports[kind][d.port] = d;
+    }
+  return [...mods.values()];
+}
+
+function portState(kind, d) {
+  if (!d) return {cls: "none", text: "not set up"};
+  if (kind === "current") {
+    const a = d.current_a;
+    if (a == null) return {cls: "warn", text: "no reading"};
+    return {cls: d.feeds ? "ok" : Math.abs(a) >= 0.05 ? "idle" : "none", text: `${signed(a)} A`};
+  }
+  if (kind === "voltage")
+    return d.connected ? {cls: d.feeds ? "ok" : "idle", text: num(d.voltage_v, 2) + " V"}
+                       : {cls: d.feeds ? "warn" : "none", text: "no voltage"};
+  return d.connected ? {cls: d.feeds ? "ok" : "idle", text: d.ohm + " Ω"}
+                     : {cls: d.feeds ? "warn" : "none", text: "open circuit"};
+}
+
+function portName(mod, kind, n) {
+  const single = (WIRE_MODELS[mod.model]?.current ?? 2) === 1;
+  if (kind === "current") return single ? "Shunt: IN (battery) → OUT (loads and chargers)" : `Shunt ${n}: IN ${n} → OUT ${n}`;
+  if (kind === "voltage") return `Voltage input U${n}`;
+  if (single && n === 3) return "Temperature sensor socket (NTC, R3)";
+  return `Resistive input R${n}`;
+}
+const portShort = (mod, kind, n) => kind === "current" ? ((WIRE_MODELS[mod.model]?.current ?? 2) === 1 ? "Shunt" : `Shunt ${n}`)
+  : kind === "voltage" ? `U${n}` : ((WIRE_MODELS[mod.model]?.current ?? 2) === 1 && n === 3 ? "NTC" : `R${n}`);
+
+// A clickable port: any SVG shapes, coloured by state.
+function wpG(mod, kind, n, shapes) {
+  const d = mod.ports[kind][n], st = portState(kind, d), id = `${mod.ref}:${kind}:${n}`;
+  return `<g class="wp st-${st.cls}${wireSel === id ? " sel" : ""}" tabindex="0" role="button"
+    aria-label="${esc(portShort(mod, kind, n) + ": " + (d ? d.name + ", " : "") + st.text)}"
+    onclick="wirePick('${id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();wirePick('${id}')}">${shapes}</g>`;
+}
+function wirePick(id) { wireSel = wireSel === id ? null : id; render(); }
+
+const T = (x, y, s, cls = "wl", extra = "") => `<text x="${x}" y="${y}" class="${cls}" ${extra}>${esc(s)}</text>`;
+
+function svgQuad(mod) {
+  const m = WIRE_MODELS[mod.model] || WIRE_MODELS.SCQ25T, analog = m.voltage || m.resistive;
+  let s = `<rect x="20" y="52" width="560" height="226" rx="16" class="wbody"/>`;
+  for (let i = 1; i <= 4; i++) {
+    const x = 44 + (i - 1) * 68, d = mod.ports.current[i];
+    s += wpG(mod, "current", i,
+      `<rect x="${x}" y="20" width="56" height="44" rx="5" class="pin"/><circle cx="${x + 28}" cy="40" r="9" class="screw"/>
+       <rect x="${x}" y="70" width="56" height="150" rx="4" class="lane"/>
+       <rect x="${x}" y="266" width="56" height="44" rx="5" class="pin"/><circle cx="${x + 28}" cy="288" r="9" class="screw"/>
+       ${T(x + 28, 92, "IN " + i, "wl c")}${T(x + 28, 212, "OUT " + i, "wl c")}
+       ${T(x + 28, 150, d ? portState("current", d).text.replace(" A", "") : "—", "wv c")}${T(x + 28, 168, "A", "wl c")}`);
+  }
+  if (analog) {
+    // 9-pin block, pins 9..1 left to right: R4 R3 R2 R1 COM GND U3 U2 U1
+    const pins = [["resistive", 4], ["resistive", 3], ["resistive", 2], ["resistive", 1], [null, "COM"], [null, "GND"],
+                  ["voltage", 3], ["voltage", 2], ["voltage", 1]];
+    pins.forEach(([kind, n], i) => {
+      const x = 330 + i * 26, pin = `<rect x="${x}" y="20" width="22" height="40" rx="3" class="pin"/><circle cx="${x + 11}" cy="32" r="5" class="screw"/>`;
+      const lbl = T(x + 11, 78, kind ? (kind === "voltage" ? "U" : "R") + n : n, "wl c sm");
+      s += kind ? wpG(mod, kind, n, pin + lbl) : `<g class="wfix">${pin}${lbl}</g>`;
+    });
+    s += T(382, 96, "0–65 kΩ", "wl c sm") + T(486, 96, `0–${m.vmax} V`, "wl c sm");
+  }
+  // Alarm relay contact and the two SiCOM sockets along the bottom
+  s += `<g class="wfix">${["COM", "NO", "NC", "GND"].map((p, i) =>
+    `<rect x="${330 + i * 26}" y="266" width="22" height="34" rx="3" class="pin"/>${T(343 + i * 26, 258, p, "wl c sm")}`).join("")}
+    ${T(382, 240, "Alarm relay", "wl c sm")}</g>`;
+  s += `<g class="wfix"><rect x="470" y="262" width="34" height="30" rx="3" class="sock"/><rect x="512" y="262" width="34" height="30" rx="3" class="sock"/>
+    ${T(508, 250, "SiCOM", "wl c sm")}</g>`;
+  s += T(470, 160, mod.model, "wm c") + T(470, 182, "to Pico via SiCOM", "wl c sm");
+  return `<svg viewBox="0 0 600 330" class="wsvg">${s}</svg>`;
+}
+
+function svgSingle(mod) {
+  const m = WIRE_MODELS[mod.model] || WIRE_MODELS.SC303, d = mod.ports.current[1];
+  let s = `<rect x="40" y="30" width="520" height="270" rx="16" class="wbody"/>`;
+  s += wpG(mod, "current", 1,
+    `<rect x="150" y="60" width="300" height="84" rx="8" class="lane"/>
+     ${[0, 1, 2, 3, 4].map(i => `<rect x="${262 + i * 16}" y="70" width="8" height="64" rx="2" class="fin"/>`).join("")}
+     <circle cx="200" cy="102" r="30" class="pin"/><circle cx="200" cy="102" r="13" class="screw"/>
+     <circle cx="400" cy="102" r="30" class="pin"/><circle cx="400" cy="102" r="13" class="screw"/>
+     ${T(200, 162, "IN ⊕ battery", "wl c")}${T(400, 162, "OUT ⊖ loads", "wl c")}
+     ${T(300, 165, d ? portState("current", d).text : "—", "wv c")}`);
+  const pins = [["voltage", 1], ["voltage", 2], [null, "GND"], [null, "GND"], ["resistive", 1], ["resistive", 2]];
+  pins.forEach(([kind, n], i) => {
+    const x = 90 + i * 30, pin = `<rect x="${x}" y="200" width="26" height="40" rx="3" class="pin"/><circle cx="${x + 13}" cy="212" r="6" class="screw"/>`;
+    const lbl = T(x + 13, 258, kind ? (kind === "voltage" ? "U" : "R") + n : n, "wl c sm");
+    s += kind ? wpG(mod, kind, n, pin + lbl) : `<g class="wfix">${pin}${lbl}</g>`;
+  });
+  s += T(118, 280, `0–${m.vmax} V`, "wl c sm") + T(238, 280, "0–65 kΩ", "wl c sm");
+  s += wpG(mod, "resistive", 3, `<rect x="290" y="204" width="34" height="32" rx="3" class="pin jst"/>${T(307, 258, "NTC", "wl c sm")}`);
+  s += `<g class="wfix"><rect x="370" y="200" width="40" height="36" rx="3" class="sock"/><rect x="420" y="200" width="40" height="36" rx="3" class="sock"/>
+    ${T(390, 258, "1", "wl c sm")}${T(440, 258, "2", "wl c sm")}${T(415, 280, "SiCOM", "wl c sm")}</g>`;
+  s += T(505, 258, mod.model, "wm c");
+  return `<svg viewBox="0 0 600 330" class="wsvg">${s}</svg>`;
+}
+
+function svgGeneric(mod) {
+  // Unknown module: one row of ports per kind
+  let s = "", y = 30;
+  for (const kind of ["current", "voltage", "resistive"]) {
+    const ns = Object.keys(mod.ports[kind]).map(Number).sort((a, b) => a - b);
+    if (!ns.length) continue;
+    ns.forEach((n, i) => s += wpG(mod, kind, n, `<rect x="${30 + i * 64}" y="${y}" width="56" height="40" rx="5" class="pin"/>
+      ${T(58 + i * 64, y + 25, portShort(mod, kind, n), "wl c")}`));
+    y += 56;
+  }
+  return `<svg viewBox="0 0 600 ${y + 10}" class="wsvg"><rect x="10" y="10" width="580" height="${y - 6}" rx="12" class="wbody"/>${s}</svg>`;
+}
+
+function wiringDetail(mod, kind, n) {
+  const d = mod.ports[kind][n], st = portState(kind, d), m = WIRE_MODELS[mod.model] || {};
+  const feeds = d?.feeds, fName = feeds ? `${feeds.kind} “${esc(feeds.name)}”` : "";
+  let reading = st.text;
+  if (kind === "current" && d) reading = `${signed(d.current_a)} A · ${signed(d.power_w, 0)} W` +
+    (d.charge_ah != null ? ` · net ${signed(d.charge_ah, 1)} Ah since reset` : "");
+  let hint;
+  if (kind === "current") {
+    const single = m.current === 1;
+    hint = !d || st.cls === "none" && !feeds
+      ? `Nothing is measured on this channel${d ? " and it isn't assigned on the Pico" : ""}. It's free: wire a load or charger through ${single ? "IN → OUT" : `IN ${n} → OUT ${n}`} and set it up on the Pico.`
+      : (single
+        ? "Everything that charges or draws from the battery must pass through this shunt (battery on IN, everything else on OUT), or the state of charge will drift. "
+        : `Current through IN ${n} → OUT ${n}: + when charging or generating, − when consuming (up to 25 A). `)
+        + "If something is running but this reads about 0 A, it's wired to a different channel or bypasses the shunt. If the sign is backwards, IN and OUT are swapped.";
+  } else if (kind === "voltage") {
+    hint = st.cls === "warn" ? `Assigned to ${fName} on the Pico, but there's no voltage on U${n}: check the wire from U${n} to the battery's positive terminal and its inline fuse.`
+      : d?.connected ? `Measures the voltage between U${n} and GND (0–${m.vmax || 35} V).`
+      : `Nothing connected. Use it to watch a second battery or a voltage-output tank sender (0–${m.vmax || 35} V).`;
+  } else {
+    const ntc = m.current === 1 && n === 3;
+    hint = st.cls === "warn" ? (ntc ? `Assigned to ${fName} on the Pico, but the circuit is open: check the temperature sensor's plug in the NTC socket and its cable.`
+        : `Assigned to ${fName} on the Pico, but the circuit is open: check the sender wire to R${n}, and that the sender's ground returns to GND on this block.`)
+      : d?.connected ? (ntc || feeds?.kind === "temperature"
+          ? "Reads the temperature sensor's resistance: a 10 kΩ NTC reads 10 kΩ at 25 °C, less when warmer. Open circuit means a loose plug or broken cable."
+          : "Reads the tank sender's resistance (0–65 kΩ); the Pico turns it into a level with its calibration. If the level is wrong but this reading moves, recalibrate on the Pico; if it never moves, check the sender.")
+      : `Nothing connected (open circuit). Free for a tank sender or a 10 kΩ NTC temperature sensor.`;
+  }
+  const links = [];
+  const own = {current: "currents", voltage: "sensors", resistive: "sensors"}[kind];
+  if (d) links.push(`<button class="btn" onclick="go('${own}')">${kind === "current" ? "Current sensors" : "User sensors"}</button>`);
+  if (feeds && WIRE_SCREEN[feeds.kind]) links.push(`<button class="btn" onclick="go('${WIRE_SCREEN[feeds.kind]}')">${esc(feeds.name)}</button>`);
+  return `<div class="wdetail st-${st.cls}">
+    <div class="lbl">${esc(mod.name)} · ${esc(portName(mod, kind, n))}</div>
+    <div class="wd-read">${esc(reading)}</div>
+    <div class="row">
+      <div><div class="lbl">Name on the Pico</div><div>${d ? esc(d.name) : "<span class='muted'>not set up on the Pico</span>"}</div></div>
+      <div><div class="lbl">Feeds</div><div>${feeds ? fName : "<span class='muted'>nothing assigned</span>"}</div></div>
+    </div>
+    <div class="muted">${hint}</div>
+    ${links.length ? `<div class="row">${links.join("")}</div>` : ""}</div>`;
+}
+
+function wiringList(mod) {
+  const rows = [];
+  for (const kind of ["current", "voltage", "resistive"]) {
+    const max = WIRE_MODELS[mod.model]?.[kind] ?? 0;
+    const ns = new Set([...Object.keys(mod.ports[kind]).map(Number), ...Array.from({length: max}, (_, i) => i + 1)]);
+    for (const n of [...ns].sort((a, b) => a - b)) {
+      const d = mod.ports[kind][n], st = portState(kind, d), id = `${mod.ref}:${kind}:${n}`;
+      rows.push(`<button class="wrow st-${st.cls}${wireSel === id ? " sel" : ""}" onclick="wirePick('${id}')">
+        <span class="dot"></span><span>${esc(portShort(mod, kind, n))}</span><span class="name">${d ? esc(d.name) : "—"}</span>
+        <span class="a">${esc(st.text)}</span><span class="muted">${d?.feeds ? "→ " + esc(d.feeds.name) : ""}</span></button>`);
+    }
+  }
+  return `<div class="wlist">${rows.join("")}</div>`;
+}
+
+function wiringScreen() {
+  const mods = wiringModules();
+  if (!mods.length) return `<div class="tile full empty">No shunt or input modules reported by the Pico</div>`;
+  let h = `<div class="tile full"><div class="lbl">Wiring · tap a port to see what's on it</div>
+    <div class="wlegend"><span class="st-ok"><span class="dot"></span>in use</span><span class="st-idle"><span class="dot"></span>reading, not assigned on the Pico</span>
+    <span class="st-warn"><span class="dot"></span>assigned, but no signal</span><span class="st-none"><span class="dot"></span>unused</span></div>
+    <div class="muted">Drawn from Simarine's module manuals, not to scale. Port numbers and assignments come from your Pico.</div></div>`;
+  for (const mod of mods) {
+    const art = WIRE_MODELS[mod.model]?.current === 4 ? svgQuad(mod) : WIRE_MODELS[mod.model]?.current === 1 ? svgSingle(mod) : svgGeneric(mod);
+    const [ref, kind, n] = (wireSel || "").split(":");
+    const detail = ref === String(mod.ref) ? wiringDetail(mod, kind, Number(n)) : "";
+    h += `<div class="tile full wire"><div class="lbl">${esc(mod.name)}</div>${art}${detail}${wiringList(mod)}</div>`;
+  }
+  return h;
+}
+
 function updateNav() {
-  const hide = {tilt: !(S.inclinometers || []).length, baro: !(S.barometers || []).length};
+  const hide = {wiring: !wiringModules().length, tilt: !(S.inclinometers || []).length, baro: !(S.barometers || []).length};
   for (const [id] of SCREENS) {
     const b = $("nav").querySelector(`[data-s=${id}]`);
     b.hidden = !!hide[id] && current !== id;

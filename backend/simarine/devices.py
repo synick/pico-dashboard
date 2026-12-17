@@ -15,6 +15,7 @@ raw values for the diagnostics screen.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -34,7 +35,7 @@ DEVICE_KINDS: dict[int, tuple[str, int]] = {
     9: ("battery", 5),
     10: ("system", 1),          # system/network settings + UTC clock
     13: ("inclinometer", 1),
-    14: ("unknown", 1),         # shunt-module header record (seen live)
+    14: ("module", 1),          # a shunt/input module itself, e.g. "SCQ25T [1234]"
 }
 PICO_INTERNAL_SLOTS = 6
 
@@ -60,6 +61,9 @@ class Device:
     slots: int
     start: int = 0
     attrs: dict[str, Any] = field(default_factory=dict)
+    # The hardware module a sensor sits on (prop 4). Kept out of public():
+    # only the grouping it implies is shown, as attrs["module"].
+    module_uid: int | None = None
 
     @property
     def key(self) -> str:
@@ -111,11 +115,67 @@ def device_from_properties(device_id: int, props: Properties) -> Device:
         attrs["axis"] = INCLINOMETER_AXES.get(axis, f"axis_{axis}")
         name = name or f"Inclinometer {attrs['axis']}"
 
+    module_uid = None
+    if kind in PORT_LINK_PROP or kind == "module":
+        # Verified 2026-12-17 against the module manuals and the Pico's own
+        # names ("SCQ25T [1234] 3" = port 3): prop 4 = the module the sensor
+        # is on, prop 5 = its port, and PORT_LINK_PROP[kind] = the device the
+        # port feeds (battery, tank or temperature), 255 = nothing.
+        uid = values.get(4)
+        module_uid = uid.number if uid is not None else None
+        if kind in PORT_LINK_PROP:
+            attrs["port"] = _second(values, 5)
+            link = _second(values, PORT_LINK_PROP[kind])
+            attrs["feeds_id"] = link if link not in (None, 255) else None
+
     if kind in PRIVATE_KINDS:
         name = "System"
 
     return Device(id=device_id, type_code=type_code, kind=kind, name=name,
-                  slots=slots, attrs=attrs)
+                  slots=slots, attrs=attrs, module_uid=module_uid)
+
+
+# Property holding the device a module port feeds, by sensor kind.
+PORT_LINK_PROP = {"current": 10, "voltage": 6, "resistive": 7}
+
+# Modules by model: ports per kind. Used to recognise a module from its
+# sensors when no name gives the model away, and to draw empty ports.
+MODULE_MODELS = {
+    "SCQ25T": {"current": 4, "voltage": 3, "resistive": 4},
+    "SC303": {"current": 1, "voltage": 2, "resistive": 3},
+    "SC503": {"current": 1, "voltage": 2, "resistive": 3},
+    "SCQ25": {"current": 4},
+    "SCQ50": {"current": 4},
+    "ST107": {"voltage": 3, "resistive": 4},
+}
+_MODEL_NAME = re.compile(r"^\s*(SC[A-Z0-9]+|ST\d+)\s*\[(\w+)\]")
+
+
+def link_modules(devices: list[Device]) -> None:
+    """Group sensors by physical module; sets attrs module, module_model,
+    module_name on every sensor, and feeds (key and name) on linked ports."""
+    by_id = {d.id: d for d in devices}
+    groups: dict[int, list[Device]] = {}
+    for d in devices:
+        if d.module_uid is not None:
+            groups.setdefault(d.module_uid, []).append(d)
+    for members in groups.values():
+        members.sort(key=lambda d: d.id)
+        named = next((m for m in members if _MODEL_NAME.match(m.name)), None)
+        if named:
+            m = _MODEL_NAME.match(named.name)
+            model, label = m.group(1), f"{m.group(1)} [{m.group(2)}]"
+        else:
+            counts = {k: sum(1 for d in members if d.kind == k) for k in PORT_LINK_PROP}
+            counts = {k: v for k, v in counts.items() if v}
+            model = next((name for name, ports in MODULE_MODELS.items() if ports == counts), "module")
+            label = model if model != "module" else "Module"
+        ref = members[0].id
+        for d in members:
+            d.attrs.update(module=ref, module_model=model, module_name=label)
+            target = by_id.get(d.attrs.get("feeds_id")) if d.attrs.get("feeds_id") is not None else None
+            if target is not None:
+                d.attrs["feeds"] = {"key": target.key, "kind": target.kind, "name": target.name}
 
 
 def assign_slots(devices: list[Device]) -> int:
@@ -124,6 +184,7 @@ def assign_slots(devices: list[Device]) -> int:
     for dev in sorted(devices, key=lambda d: d.id):
         dev.start = start
         start += dev.slots
+    link_modules(devices)
     return start
 
 

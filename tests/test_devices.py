@@ -109,6 +109,43 @@ def test_current_sensors_report_their_charge_total(devices, state):
         assert r["charge_ah"] == state[dev.start + 1].signed / 1000
 
 
+def test_sensors_are_grouped_by_module_with_ports(devices):
+    """Prop 4 = module, prop 5 = port, link prop = what the port feeds."""
+    by_id = {d.id: d for d in devices}
+    quad = [d for d in devices if d.attrs.get("module_model") == "SCQ25T"]
+    assert sorted((d.kind, d.attrs["port"]) for d in quad if d.kind != "module") == sorted(
+        [("current", n) for n in range(1, 5)] + [("voltage", n) for n in range(1, 4)]
+        + [("resistive", n) for n in range(1, 5)])
+    assert len({d.attrs["module"] for d in quad}) == 1
+    assert by_id[12].attrs["port"] == 3 and by_id[12].attrs["feeds"]["kind"] == "battery"   # Solar Input
+    assert by_id[17].attrs["feeds"] == {"key": "tank.29", "kind": "tank", "name": "TANK 1"}
+    assert by_id[11].attrs["feeds_id"] is None and "feeds" not in by_id[11].attrs          # unused shunt
+    single = [d for d in devices if d.attrs.get("module_model") == "SC303"]
+    assert {(d.kind, d.attrs["port"]) for d in single} >= {("current", 1), ("voltage", 1), ("resistive", 3)}
+    assert by_id[27].attrs["feeds"]["kind"] == "temperature"                               # NTC socket
+
+
+def test_module_hardware_id_stays_out_of_the_api(devices):
+    for d in devices:
+        if d.module_uid is not None:
+            assert "module_uid" not in d.public()
+            if d.module_uid > 9999:   # a real serial (the scrubbed capture uses 1 and 2)
+                assert str(d.module_uid) not in str(d.public())
+
+
+def test_module_model_is_recognised_from_ports_when_names_are_custom(devices):
+    import copy
+    from backend.simarine.devices import link_modules
+
+    devs = copy.deepcopy(devices)
+    for d in devs:
+        d.name = "renamed"
+        d.attrs = {k: v for k, v in d.attrs.items() if not k.startswith("module")}
+    link_modules(devs)
+    models = {d.attrs.get("module_model") for d in devs if d.module_uid is not None}
+    assert models == {"SCQ25T", "SC303"}
+
+
 def test_barometer_slot1_is_the_pressure_trend_in_pa_per_hour():
     """Logged live: slot 1 follows the least-squares slope of the Pico's last-hour barograph, in Pa/h."""
     import json

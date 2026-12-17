@@ -126,3 +126,12 @@ def test_setup_flow_in_replay_mode(client):
 def test_page_has_setup_wizard(client):
     page = client.get("/").text
     assert 'id="setup"' in page and "setupInit()" in page and "How do I find my Pico" in page
+
+
+def test_wiring_screen_and_port_data(client):
+    page = client.get("/").text
+    assert 'id="s-wiring"' in page and "function wiringScreen" in page
+    snap = client.get("/api/stats").json()
+    fridge = next(c for c in snap["currents"] if c["port"] == 1 and c["module_model"] == "SCQ25T")
+    assert fridge["feeds"]["kind"] == "battery" and fridge["module_name"].startswith("SCQ25T")
+    assert "module_uid" not in client.get("/api/stats").text

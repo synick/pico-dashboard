@@ -288,7 +288,7 @@ class PicoClient:
             "battery": "batteries", "tank": "tanks", "temperature": "temperatures",
             "barometer": "barometers", "inclinometer": "inclinometers",
             "current": "currents", "voltage": "voltages", "resistive": "resistive",
-            "unknown": "unknown",
+            "unknown": "unknown", "module": "unknown",
         }
         pico: dict[str, Any] = {}
         have_state = bool(self.state)
