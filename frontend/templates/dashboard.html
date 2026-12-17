@@ -444,11 +444,27 @@ function tempTile(t, withChart) {
     <div><span class="big c-cyan">${num(t.temp_c, 1)}</span><span class="unit">°C</span></div>
     ${withChart ? chartSlot("ch-temp-" + t.id, t.key + ".temp_c", 24, "var(--cyan)", "°C") : ""}</div>`;
 }
+// Pressure trend in mbar/h: the Pico's own when it broadcasts one, else what
+// the Pico computes, a least-squares slope over the last hour. Not
+// last-minus-first: one sample taken while driving (at another altitude)
+// would swing that either way.
+function baroRate(b) {
+  if (b.trend_mbar_h != null) return {rate: b.trend_mbar_h, pico: true};
+  const all = chartCache[b.key + ".pressure_mbar|3"]?.points || [];
+  const pts = all.filter(p => p[0] >= (all.at(-1)?.[0] ?? 0) - 3600);
+  if (pts.length < 3) return null;
+  const n = pts.length, mx = pts.reduce((a, p) => a + p[0], 0) / n, my = pts.reduce((a, p) => a + p[1], 0) / n;
+  const sxx = pts.reduce((a, p) => a + (p[0] - mx) ** 2, 0);
+  if (!sxx) return null;
+  return {rate: pts.reduce((a, p) => a + (p[0] - mx) * (p[1] - my), 0) / sxx * 3600, pico: false};
+}
 function baroTrend(b) {
-  const pts = chartCache[b.key + ".pressure_mbar|3"]?.points;
-  if (!pts || pts.length < 2) return "Trend: collecting history";
-  const d = pts[pts.length - 1][1] - pts[0][1];
-  return Math.abs(d) < 1 ? "Steady" : (d > 0 ? "Rising " : "Falling ") + signed(d, 1) + " mbar / 3 h";
+  const t = baroRate(b);
+  if (!t) return "Trend: collecting history";
+  const r = t.rate, src = t.pico ? "" : " (from history)";
+  // Steady below 1 mbar in 3 h; two arrows from 1.0 mbar/h, as on the Pico.
+  if (Math.abs(r) < 1 / 3) return `→ Steady ${signed(r, 2)} mbar/h${src}`;
+  return `${(r > 0 ? "↑" : "↓").repeat(Math.abs(r) >= 1 ? 2 : 1)} ${r > 0 ? "Rising" : "Falling"} ${signed(r, 2)} mbar/h${src}`;
 }
 
 const R = {
@@ -501,9 +517,6 @@ const R = {
     return `<div class="tile full"><div class="lbl">Barograph · ${esc(b.name)}</div>
       <div><span class="big">${num(b.pressure_mbar, 1)}</span><span class="unit">mbar</span>
         <span class="muted" style="margin-left:10px">${baroTrend(b)}</span></div>
-      ${b.trend_mbar_h != null ? `<div title="The Pico's own trend; two arrows at 1.0 mbar/h or more, as on the Pico">Pico trend:
-        <b>${b.trend_mbar_h === 0 ? "→" : (b.trend_mbar_h > 0 ? "↑" : "↓").repeat(Math.abs(b.trend_mbar_h) >= 1 ? 2 : 1)}
-        ${signed(b.trend_mbar_h, 2)} mbar/h</b></div>` : ""}
       <div class="chips">${BARO_RANGES.map(h =>
         `<button class="${h === baroHours ? "active" : ""}" onclick="baroHours=${h};render();loadCharts(true)">${h} h</button>`).join("")}</div>
       ${chartSlot("ch-baro", b.key + ".pressure_mbar", baroHours, "var(--cyan)", "mbar", true)}
