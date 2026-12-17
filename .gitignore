@@ -62,3 +62,6 @@ dist/
 .vscode/
 .idea/
 .DS_Store
+
+# iOS: the Xcode project is generated from ios/project.yml (xcodegen)
+ios/*.xcodeproj/
