@@ -328,6 +328,10 @@ chromium-browser --kiosk --noerrdialogs --disable-infobars \
 `ios/` holds a small iPhone app, Pico Dash, that reads a running pico-dash
 dashboard (it doesn't talk to the Pico itself). It updates every 2 seconds.
 
+<p align="center">
+  <img src="docs/ios-app.png" alt="The Pico Dash iPhone app showing battery, tank and power readings" width="260">
+</p>
+
 - **On the phone:** battery (charge, voltage, current, power, time to your
   Pico's reserve or to full), tanks, the current sensors you've named, cabin
   temperature and air pressure with its trend.
