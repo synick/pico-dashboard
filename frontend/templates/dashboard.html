@@ -1,0 +1,972 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#0d0d0d">
+<title>pico-dash</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #0d0d0d; --surface: #181818; --surface2: #232323; --border: #2e2e2e;
+  --text: #ececec; --dim: #8a8a8a; --green: #22c55e; --yellow: #eab308;
+  --orange: #f97316; --red: #ef4444; --blue: #3b82f6; --cyan: #22d3ee;
+  --solar: #fde047; --brown: #a16207; --radius: 14px; --gap: 12px;
+}
+html, body { height: 100%; background: var(--bg); color: var(--text);
+  font: 16px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+body { display: flex; flex-direction: column; }
+button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+
+/* top bar */
+#bar { display: flex; align-items: center; gap: 10px; padding: 8px var(--gap);
+  border-bottom: 1px solid var(--border); flex-shrink: 0; }
+#bar .title { font-weight: 700; letter-spacing: .02em; }
+#bar .grow { flex: 1; }
+#clock { color: var(--dim); font-variant-numeric: tabular-nums; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--dim); display: inline-block; }
+.dot.ok { background: var(--green); } .dot.bad { background: var(--red); }
+.dot.wait { background: var(--yellow); animation: pulse 1s infinite; }
+@keyframes pulse { 50% { opacity: .3; } }
+#alarm-chip { display: none; background: var(--red); color: #fff; border: 0;
+  border-radius: 99px; padding: 3px 10px; font-size: .8rem; font-weight: 700; }
+#alarm-chip.on { display: inline-block; }
+
+/* nav */
+#nav { display: flex; gap: 6px; overflow-x: auto; padding: 8px var(--gap);
+  flex-shrink: 0; scrollbar-width: none; }
+#nav::-webkit-scrollbar { display: none; }
+#nav button { background: var(--surface2); border: 1px solid var(--border);
+  border-radius: 99px; padding: 7px 14px; white-space: nowrap; font-size: .9rem; color: var(--dim); }
+#nav button.active { background: #102a1a; border-color: var(--green); color: var(--green); }
+#nav button[hidden] { display: none; }
+
+/* screens */
+main { flex: 1; overflow-y: auto; padding: 0 var(--gap) var(--gap); }
+.screen { display: none; }
+.screen.active { display: grid; gap: var(--gap); grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.full { grid-column: 1 / -1; }
+.tile { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.lbl { font-size: .72rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+.big { font-size: 2.4rem; font-weight: 700; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.unit { font-size: 1rem; font-weight: 400; color: var(--dim); margin-left: 3px; }
+.row { display: flex; gap: 18px; flex-wrap: wrap; }
+.kv { display: flex; flex-direction: column; gap: 2px; }
+.kv .k { font-size: .68rem; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; }
+.kv .v { font-size: 1.05rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.track { height: 10px; background: var(--surface2); border-radius: 99px; overflow: hidden; }
+.fill { height: 100%; border-radius: 99px; transition: width .6s, background-color .4s; }
+.muted { color: var(--dim); font-size: .85rem; }
+.empty { color: var(--dim); padding: 30px; text-align: center; }
+
+/* tanks */
+.tank-wrap { display: flex; gap: 16px; align-items: flex-end; }
+.tank { width: 64px; height: 130px; border: 2px solid var(--border); border-radius: 10px;
+  position: relative; overflow: hidden; background: var(--surface2); flex-shrink: 0; }
+.tank .lvl { position: absolute; left: 0; right: 0; bottom: 0; transition: height .6s; }
+
+/* currents */
+.cur { display: grid; grid-template-columns: 1fr 90px 80px; gap: 10px; align-items: center;
+  padding: 8px 0; border-bottom: 1px solid var(--border); }
+.cur:last-child { border-bottom: 0; }
+.cur .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cur .a, .cur .w { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.cbar { grid-column: 1 / -1; height: 6px; background: var(--surface2); border-radius: 99px; position: relative; }
+.cbar span { position: absolute; top: 0; bottom: 0; border-radius: 99px; }
+.cbar::after { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--dim); }
+
+/* charts */
+.chart { width: 100%; height: 150px; display: block; }
+.chart.tall { height: 260px; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chips button { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px;
+  padding: 5px 10px; font-size: .85rem; color: var(--dim); }
+.chips button.active { border-color: var(--cyan); color: var(--cyan); }
+
+
+/* alarms */
+.alarm-item { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px;
+  border: 1px solid var(--red); border-radius: 10px; background: #2a0d0d; }
+.alarm-item .txt { flex: 1 1 200px; }
+.btn { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; }
+.btn.primary { border-color: var(--green); color: var(--green); }
+.btn.danger { border-color: var(--red); color: var(--red); }
+table.rules { width: 100%; border-collapse: collapse; font-size: .9rem; }
+table.rules th { text-align: left; color: var(--dim); font-weight: 600; font-size: .72rem;
+  text-transform: uppercase; padding: 6px 4px; }
+table.rules td { padding: 4px; border-top: 1px solid var(--border); }
+table.rules input, table.rules select { width: 100%; background: var(--surface2); color: var(--text);
+  border: 1px solid var(--border); border-radius: 6px; padding: 6px; font: inherit; }
+table.rules input[type=checkbox] { width: auto; }
+.rules-wrap { overflow-x: auto; }
+
+/* alarm modal (like the Pico's alarm screen) */
+#modal { position: fixed; inset: 0; background: rgba(0,0,0,.75); display: none;
+  align-items: center; justify-content: center; z-index: 100; padding: 20px; }
+#modal.on { display: flex; }
+#modal .box { background: #1c0c0c; border: 2px solid var(--red); border-radius: 18px;
+  padding: 24px; max-width: 460px; width: 100%; display: flex; flex-direction: column; gap: 14px; text-align: center; }
+#modal .icon { font-size: 2.6rem; }
+#modal .t { font-size: 1.3rem; font-weight: 700; color: var(--red); }
+#modal .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+/* banners */
+#offline { display: none; background: #2a1a00; color: var(--yellow); text-align: center;
+  padding: 6px; font-size: .85rem; flex-shrink: 0; }
+#offline.on { display: block; }
+pre.raw { font-size: .72rem; color: var(--dim); white-space: pre-wrap; word-break: break-all; }
+.c-green { color: var(--green); } .c-yellow { color: var(--yellow); } .c-red { color: var(--red); }
+.c-orange { color: var(--orange); } .c-blue { color: var(--blue); } .c-solar { color: var(--solar); }
+.c-cyan { color: var(--cyan); }
+@media (max-width: 420px) { .big { font-size: 2rem; } .screen.active { grid-template-columns: 1fr; } }
+
+/* first-run setup */
+#setup { position: fixed; inset: 0; background: var(--bg); z-index: 90; display: none; overflow-y: auto; }
+#setup.on { display: block; }
+#setup .box { max-width: 680px; margin: 0 auto; padding: 28px var(--gap) 40px; display: flex; flex-direction: column; gap: 16px; }
+#setup h1 { font-size: 1.6rem; } #setup h2 { font-size: 1.05rem; }
+#setup p, #setup li { color: #c9c9c9; line-height: 1.45; }
+#setup ol, #setup ul { padding-left: 22px; display: flex; flex-direction: column; gap: 6px; }
+#setup .steps { color: var(--dim); font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; }
+#setup .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+#setup .card.good { border-color: var(--green); }
+#setup .card.bad { border-color: var(--red); }
+#setup input[type=text] { background: var(--surface2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font: inherit; font-size: 1.05rem; flex: 1 1 200px; min-width: 0; }
+#setup details summary { cursor: pointer; color: var(--cyan); }
+#setup .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+#setup .actions .btn, #checkbar .btn { padding: 11px 16px; }
+.btn[disabled] { opacity: .4; cursor: default; }
+.tick { display: flex; gap: 10px; align-items: baseline; }
+.tick b { width: 1.2em; flex-shrink: 0; }
+code { background: var(--surface2); border-radius: 5px; padding: 1px 5px; font-size: .9em; }
+#checkbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 80; display: none; background: #10161c;
+  border-top: 2px solid var(--cyan); padding: 12px var(--gap) 14px; }
+#checkbar.on { display: block; }
+#checkbar .inner { max-width: 900px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; }
+#checkbar .what { color: #c9c9c9; font-size: .92rem; line-height: 1.4; }
+#checkbar .help { display: none; color: var(--yellow); font-size: .9rem; line-height: 1.4; }
+#checkbar.wrong .help { display: block; }
+body.checking main { padding-bottom: 230px; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <span class="title">pico-dash</span>
+  <button id="alarm-chip" onclick="go('alarms')">0 alarms</button>
+  <span class="grow"></span>
+  <span id="clock"></span>
+  <span class="dot wait" id="pico-dot" title="Pico"></span>
+  <span class="dot wait" id="ws-dot" title="Dashboard link"></span>
+</div>
+<div id="offline">Pico offline: showing last known values</div>
+<nav id="nav"></nav>
+
+<main>
+  <section class="screen" id="s-home"></section>
+  <section class="screen" id="s-batteries"></section>
+  <section class="screen" id="s-tanks"></section>
+  <section class="screen" id="s-temps"></section>
+  <section class="screen" id="s-currents"></section>
+  <section class="screen" id="s-baro"></section>
+  <section class="screen" id="s-tilt"></section>
+  <section class="screen" id="s-sensors"></section>
+  <section class="screen" id="s-alarms"></section>
+  <section class="screen" id="s-system"></section>
+</main>
+
+<div id="modal" role="alertdialog" aria-modal="true">
+  <div class="box">
+    <div class="icon">⚠️</div>
+    <div class="t" id="m-title"></div>
+    <div id="m-detail" class="muted"></div>
+    <div class="btns">
+      <button class="btn" onclick="modalAct('hide')">Hide</button>
+      <button class="btn danger" onclick="modalAct('dismiss')">Dismiss</button>
+      <button class="btn" onclick="modalAct('snooze', 5)">Snooze 5 min</button>
+      <button class="btn" onclick="modalAct('snooze', 30)">Snooze 30 min</button>
+    </div>
+  </div>
+</div>
+
+<div id="setup" role="dialog" aria-modal="true" aria-label="Setup"><div class="box" id="wz"></div></div>
+<div id="checkbar" role="region" aria-label="Setup check"><div class="inner">
+  <div class="lbl" id="cb-step"></div>
+  <div class="what" id="cb-what"></div>
+  <div class="help" id="cb-help"></div>
+  <div class="actions">
+    <button class="btn" onclick="wizCheckMove(-1)">◀ Back</button>
+    <button class="btn danger" id="cb-wrong" onclick="wizWrong()">Something's wrong</button>
+    <button class="btn" id="cb-reread" onclick="wizReread(this)" hidden>Re-read devices</button>
+    <button class="btn primary" id="cb-ok" onclick="wizAnswer(true)">Looks right ▶</button>
+  </div>
+</div></div>
+
+<script>
+"use strict";
+
+// ── helpers ──────────────────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c =>
+  ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const num = (v, d = 1) => {
+  if (v == null || isNaN(v)) return "—";
+  const s = Number(v).toFixed(d);
+  return /^-0(\.0+)?$/.test(s) ? s.slice(1) : s;      // no "-0"
+};
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const signed = (v, d = 2) => v == null ? "—" : (v > 0 ? "+" : "") + num(v, d);
+function dur(s) {
+  if (s == null) return "—";
+  if (s > 99 * 3600) return "> 99 h";
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
+  return h ? `${h} h ${String(m).padStart(2, "0")} m` : `${m} min`;
+}
+const socColour = p => p > 50 ? "green" : p > 25 ? "yellow" : "red";
+const FLUID = {
+  fresh_water: {label: "Fresh water", colour: "var(--blue)"},
+  fuel: {label: "Fuel", colour: "var(--orange)"},
+  waste_water: {label: "Waste water", colour: "var(--brown)"},
+};
+const tankColour = t => {
+  const p = t.level_pct ?? 0;
+  if (t.fluid === "waste_water") return p > 85 ? "var(--red)" : p > 70 ? "var(--yellow)" : FLUID.waste_water.colour;
+  return p < 15 ? "var(--red)" : p < 30 ? "var(--yellow)" : (FLUID[t.fluid]?.colour || "var(--cyan)");
+};
+const kv = (k, v, cls = "") => `<div class="kv"><span class="k">${esc(k)}</span><span class="v ${cls}">${v}</span></div>`;
+
+// ── screens / navigation (swipe = the Pico's up/down buttons) ────────────
+const SCREENS = [
+  ["home", "Home"], ["batteries", "Batteries"], ["tanks", "Tanks"], ["temps", "Temperatures"],
+  ["currents", "Current sensors"], ["baro", "Barograph"], ["tilt", "Inclinometer"],
+  ["sensors", "User sensors"], ["alarms", "Alarms"], ["system", "System"],
+];
+let current = location.hash.slice(1) || "home";
+$("nav").innerHTML = SCREENS.map(([id, label]) =>
+  `<button data-s="${id}" onclick="go('${id}')">${label}</button>`).join("");
+
+function visibleScreens() {
+  return SCREENS.map(s => s[0]).filter(id => !$("nav").querySelector(`[data-s=${id}]`).hidden);
+}
+function go(id) {
+  if (!SCREENS.some(s => s[0] === id)) id = "home";
+  current = id;
+  history.replaceState(null, "", "#" + id);
+  document.querySelectorAll(".screen").forEach(s => {
+    s.classList.toggle("active", s.id === "s-" + id);
+    // Empty hidden screens: several screens draw the same chart (e.g. a battery
+    // on Home and on Batteries), and a hidden copy would get the drawing.
+    if (s.id !== "s-" + id) s.innerHTML = "";
+  });
+  document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("active", b.dataset.s === id));
+  $("nav").querySelector(`[data-s=${id}]`)?.scrollIntoView({inline: "center", block: "nearest"});
+  render();
+  loadCharts(true);
+}
+window.addEventListener("hashchange", () => {
+  const id = location.hash.slice(1);
+  if (id && id !== current) go(id);
+});
+let touchX = null, touchY = null;
+document.querySelector("main").addEventListener("touchstart", e => {
+  touchX = e.touches[0].clientX; touchY = e.touches[0].clientY; }, {passive: true});
+document.querySelector("main").addEventListener("touchend", e => {
+  if (touchX == null) return;
+  const dx = e.changedTouches[0].clientX - touchX, dy = e.changedTouches[0].clientY - touchY;
+  touchX = null;
+  if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.6) return;
+  if (e.target.closest(".rules-wrap, input, select")) return;
+  const vis = visibleScreens(), i = vis.indexOf(current);
+  go(vis[(i + (dx < 0 ? 1 : -1) + vis.length) % vis.length]);
+});
+
+// ── charts (hand-rolled SVG: no CDN, works with no internet) ──────────────
+const charts = {};          // element id -> {key, hours, colour, unit}
+const chartCache = {};      // "key|hours" -> {at, points}
+function chartSlot(id, key, hours, colour, unit, tall = false) {
+  charts[id] = {key, hours, colour, unit};
+  return `<svg class="chart${tall ? " tall" : ""}" id="${id}" preserveAspectRatio="none"></svg>`;
+}
+async function loadCharts(force = false) {
+  for (const [id, c] of Object.entries(charts)) {
+    const el = $(id);
+    if (!el || !el.closest(".screen.active")) continue;
+    const ck = c.key + "|" + c.hours;
+    const cached = chartCache[ck];
+    if (!force && cached && Date.now() - cached.at < 60000) { drawChart(el, cached.points, c); continue; }
+    try {
+      const r = await fetch(`/api/history?key=${encodeURIComponent(c.key)}&hours=${c.hours}&points=240`);
+      const data = await r.json();
+      chartCache[ck] = {at: Date.now(), points: data.points || [], source: data.source};
+      const src = $(id + "-src");
+      if (src) src.textContent = data.source === "pico" ? "History kept by the Pico (72 h)" : "History recorded by this dashboard";
+      drawChart(el, chartCache[ck].points, c);
+    } catch (_) { /* keep the last drawing */ }
+  }
+}
+function drawChart(el, pts, c) {
+  const W = el.clientWidth || 300, H = el.clientHeight || 150, P = {l: 44, r: 8, t: 8, b: 20};
+  el.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  if (pts.length < 2) {
+    el.innerHTML = `<text x="${W / 2}" y="${H / 2}" fill="#8a8a8a" font-size="12" text-anchor="middle">` +
+      `Collecting history… (one point a minute)</text>`;
+    return;
+  }
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  // Until there's a full range of history (e.g. just after setup), span what
+  // exists, at least 10 minutes, instead of a sliver at the right-hand edge.
+  const now = Date.now() / 1000, range = c.hours * 3600;
+  const shown = Math.min(range, Math.max(now - xs[0], 600));
+  const x0 = now - shown, x1 = now;
+  let y0 = Math.min(...ys), y1 = Math.max(...ys);
+  if (y1 - y0 < 1e-6) { y0 -= 1; y1 += 1; }
+  const pad = (y1 - y0) * 0.1; y0 -= pad; y1 += pad;
+  const X = x => P.l + (x - x0) / (x1 - x0) * (W - P.l - P.r);
+  const Y = y => P.t + (1 - (y - y0) / (y1 - y0)) * (H - P.t - P.b);
+  let d = "";
+  pts.forEach(([x, y], i) => {
+    const gap = i && x - xs[i - 1] > Math.max(600, c.hours * 3600 / 60);
+    d += (i === 0 || gap ? "M" : "L") + X(x).toFixed(1) + "," + Y(y).toFixed(1);
+  });
+  let grid = "";
+  const span = y1 - y0, dec = span < 0.3 ? 2 : span < 6 ? 1 : 0;
+  for (let i = 0; i <= 3; i++) {
+    const v = y0 + span * i / 3, y = Y(v).toFixed(1);
+    grid += `<line x1="${P.l}" x2="${W - P.r}" y1="${y}" y2="${y}" stroke="#2e2e2e"/>` +
+      `<text x="${P.l - 6}" y="${+y + 4}" fill="#8a8a8a" font-size="11" text-anchor="end">${num(v, dec)}</text>`;
+  }
+  const label = s => s >= 86400 ? `-${+(s / 86400).toFixed(1)}d` : s >= 3600 ? `-${+(s / 3600).toFixed(1)}h` : `-${Math.round(s / 60)} min`;
+  grid += `<text x="${P.l}" y="${H - 4}" fill="#8a8a8a" font-size="11">${label(shown)}${shown < range ? " (all so far)" : ""}</text>` +
+          `<text x="${W - P.r}" y="${H - 4}" fill="#8a8a8a" font-size="11" text-anchor="end">now</text>`;
+  el.innerHTML = grid + `<path d="${d}" fill="none" stroke="${c.colour}" stroke-width="2" stroke-linejoin="round"/>`;
+}
+setInterval(() => loadCharts(false), 60000);
+window.addEventListener("resize", () => loadCharts(false));
+
+// ── rendering ─────────────────────────────────────────────────────────────
+let S = {online: false};    // latest snapshot
+// Range can be linked, e.g. /?baro=72#baro
+const BARO_RANGES = [3, 6, 12, 24, 48, 72];
+let baroHours = BARO_RANGES.includes(+new URLSearchParams(location.search).get("baro"))
+  ? +new URLSearchParams(location.search).get("baro") : 3;
+const solarRe = /solar|pv|panel/i, mainRe = /main|load|house/i;
+
+function batteryTile(b, full) {
+  const soc = clamp(b.soc_pct ?? 0, 0, 100), col = socColour(soc);
+  const pico = b.time_remaining_source === "pico";
+  const dir = pico ? b.ttg_direction : b.state === "charging" ? "charge" : b.state === "discharging" ? "discharge" : null;
+  const st = dir === "charge" ? "Time to full" : dir === "discharge" ? (pico ? "Time to reserve" : "Time to empty") : "Idle";
+  return `<div class="tile ${full ? "full" : ""}">
+    <div class="lbl">Battery · ${esc(b.name)}</div>
+    <div class="track"><div class="fill" style="width:${soc}%;background:var(--${col})"></div></div>
+    <div><span class="big c-${col}">${num(b.soc_pct, 0)}</span><span class="unit">%</span>
+      <span class="muted" style="margin-left:10px">${num(b.remaining_ah, 1)} / ${num(b.capacity_ah, 0)} Ah</span></div>
+    <div class="row">
+      ${kv("Voltage", num(b.voltage_v, 2) + " V")}
+      ${kv("Current", signed(b.current_a) + " A", (b.current_a ?? 0) >= 0 ? "c-green" : "c-orange")}
+      ${kv("Power", signed(b.power_w, 0) + " W")}
+      ${kv(st, dir ? dur(b.time_remaining_s) : "—")}
+    </div>
+    ${pico && dir === "discharge" ? `<div class="muted">Pico's time-to-go, to its ${b.ttg_reserve_pct != null ? num(b.ttg_reserve_pct, 0) + " %" : ""} reserve (TTG SOC MIN)</div>` : ""}
+    ${full ? `<div class="muted">${esc((b.chemistry || "").replace(/_/g, " ").toUpperCase())}</div>` +
+      chartSlot("ch-bat-" + b.id, b.key + ".soc_pct", 24, "var(--green)", "%") : ""}
+  </div>`;
+}
+function powerTile(title, list, cls, absolute) {
+  if (!list.length) return "";
+  const amps = list.reduce((a, c) => a + (c.current_a || 0), 0);
+  const watts = list.reduce((a, c) => a + (c.power_w || 0), 0);
+  return `<div class="tile"><div class="lbl">${esc(title)}</div>
+    <div><span class="big ${cls}">${num(absolute ? Math.abs(watts) : watts, 0)}</span><span class="unit">W</span></div>
+    <div class="row">${kv("Current", num(absolute ? Math.abs(amps) : amps, 2) + " A", cls)}
+      ${list.length > 1 ? kv("Sensors", list.length) : kv("Sensor", esc(list[0].name))}</div></div>`;
+}
+function tankTile(t, withChart) {
+  const p = clamp(t.level_pct ?? 0, 0, 100), col = tankColour(t);
+  return `<div class="tile"><div class="lbl">${esc(FLUID[t.fluid]?.label || "Tank")} · ${esc(t.name)}</div>
+    <div class="tank-wrap"><div class="tank"><div class="lvl" style="height:${p}%;background:${col}"></div></div>
+      <div><div><span class="big" style="color:${col}">${num(t.level_pct, 0)}</span><span class="unit">%</span></div>
+        <div class="row" style="margin-top:8px">${kv("Volume", num(t.volume_l, 1) + " L")}${kv("Capacity", num(t.capacity_l, 0) + " L")}</div></div></div>
+    ${withChart ? chartSlot("ch-tank-" + t.id, t.key + ".level_pct", 72, col, "%") : ""}</div>`;
+}
+function tempTile(t, withChart) {
+  return `<div class="tile"><div class="lbl">Temperature · ${esc(t.name)}</div>
+    <div><span class="big c-cyan">${num(t.temp_c, 1)}</span><span class="unit">°C</span></div>
+    ${withChart ? chartSlot("ch-temp-" + t.id, t.key + ".temp_c", 24, "var(--cyan)", "°C") : ""}</div>`;
+}
+function baroTrend(b) {
+  const pts = chartCache[b.key + ".pressure_mbar|3"]?.points;
+  if (!pts || pts.length < 2) return "Trend: collecting history";
+  const d = pts[pts.length - 1][1] - pts[0][1];
+  return Math.abs(d) < 1 ? "Steady" : (d > 0 ? "Rising " : "Falling ") + signed(d, 1) + " mbar / 3 h";
+}
+
+const R = {
+  home() {
+    const b = S.batteries?.[0], cur = S.currents || [];
+    const solar = cur.filter(c => solarRe.test(c.name)), main = cur.filter(c => mainRe.test(c.name));
+    const water = (S.tanks || []).find(t => t.fluid === "fresh_water") || S.tanks?.[0];
+    let h = b ? batteryTile(b, true) : `<div class="tile full empty">No battery configured on the Pico</div>`;
+    h += powerTile("Solar input", solar, "c-solar", false);
+    h += powerTile("Main draw", main, "c-orange", true);
+    if (water) h += tankTile(water, false);
+    if (S.temperatures?.[0]) h += tempTile(S.temperatures[0], false);
+    if (S.barometers?.[0]) {
+      const bb = S.barometers[0];
+      h += `<div class="tile"><div class="lbl">Barometer</div>
+        <div><span class="big">${num(bb.pressure_mbar, 1)}</span><span class="unit">mbar</span></div>
+        <div class="muted">${baroTrend(bb)}</div></div>`;
+    }
+    return h;
+  },
+  batteries() {
+    const l = S.batteries || [];
+    return l.length ? l.map(b => batteryTile(b, true)).join("") : `<div class="tile full empty">No batteries configured</div>`;
+  },
+  tanks() {
+    const l = S.tanks || [];
+    return l.length ? l.map(t => tankTile(t, true)).join("") : `<div class="tile full empty">No tanks configured</div>`;
+  },
+  temps() {
+    const l = S.temperatures || [];
+    return l.length ? l.map(t => tempTile(t, true)).join("") : `<div class="tile full empty">No temperature sensors</div>`;
+  },
+  currents() {
+    const l = S.currents || [];
+    if (!l.length) return `<div class="tile full empty">No current sensors</div>`;
+    const max = Math.max(5, ...l.map(c => Math.abs(c.current_a || 0)));
+    return `<div class="tile full"><div class="lbl">Current sensors · consumers negative, generators positive</div>` +
+      l.map(c => {
+        const a = c.current_a || 0, w = Math.abs(a) / max * 50, cls = a > 0.05 ? "c-green" : a < -0.05 ? "c-orange" : "";
+        const bar = a >= 0 ? `left:50%;width:${w}%;background:var(--green)` : `left:${50 - w}%;width:${w}%;background:var(--orange)`;
+        return `<div class="cur"><span class="name">${esc(c.name)}</span><span class="a ${cls}">${signed(a)} A</span>
+          <span class="w ${cls}">${signed(c.power_w, 0)} W</span><div class="cbar"><span style="${bar}"></span></div>
+          ${c.charge_ah != null ? `<span class="muted" style="grid-column:1/-1">Net since reset: ${signed(c.charge_ah, 1)} Ah</span>` : ""}</div>`;
+      }).join("") + `<div class="muted">Net totals are the Pico's Coulomb counters: charge in minus charge out through each sensor since it was last reset on the Pico.</div></div>` +
+      l.map(c => `<div class="tile"><div class="lbl">${esc(c.name)} · 24 h</div>${chartSlot("ch-cur-" + c.id, c.key + ".current_a", 24, "var(--orange)", "A")}</div>`).join("");
+  },
+  baro() {
+    const b = S.barometers?.[0];
+    if (!b) return `<div class="tile full empty">No barometer</div>`;
+    return `<div class="tile full"><div class="lbl">Barograph · ${esc(b.name)}</div>
+      <div><span class="big">${num(b.pressure_mbar, 1)}</span><span class="unit">mbar</span>
+        <span class="muted" style="margin-left:10px">${baroTrend(b)}</span></div>
+      ${b.trend_mbar_h != null ? `<div title="The Pico's own trend; two arrows at 1.0 mbar/h or more, as on the Pico">Pico trend:
+        <b>${b.trend_mbar_h === 0 ? "→" : (b.trend_mbar_h > 0 ? "↑" : "↓").repeat(Math.abs(b.trend_mbar_h) >= 1 ? 2 : 1)}
+        ${signed(b.trend_mbar_h, 2)} mbar/h</b></div>` : ""}
+      <div class="chips">${BARO_RANGES.map(h =>
+        `<button class="${h === baroHours ? "active" : ""}" onclick="baroHours=${h};render();loadCharts(true)">${h} h</button>`).join("")}</div>
+      ${chartSlot("ch-baro", b.key + ".pressure_mbar", baroHours, "var(--cyan)", "mbar", true)}
+      <div class="muted" id="ch-baro-src">${chartCache[b.key + ".pressure_mbar|" + baroHours]?.source === "pico"
+        ? "History kept by the Pico (72 h)" : ""}</div></div>`;
+  },
+  tilt() {
+    const l = S.inclinometers || [];
+    if (!l.length) return `<div class="tile full empty">No inclinometer connected (SDI01)</div>`;
+    return l.map(i => {
+      const a = clamp(i.angle_deg ?? 0, -45, 45), pitch = i.axis === "pitch";
+      return `<div class="tile"><div class="lbl">${pitch ? "Pitch" : "Roll"} · ${esc(i.name)}</div>
+        <svg viewBox="-100 -60 200 120" class="chart"><line x1="-90" x2="90" y1="0" y2="0" stroke="#2e2e2e"/>
+          <g transform="rotate(${-a})"><rect x="-60" y="-14" width="120" height="28" rx="8" fill="none" stroke="var(--cyan)" stroke-width="3"/>
+          <text x="${pitch ? 70 : 0}" y="${pitch ? 5 : -22}" fill="#8a8a8a" font-size="10" text-anchor="middle">${pitch ? "front" : "top"}</text></g></svg>
+        <div><span class="big c-cyan">${signed(i.angle_deg, 1)}</span><span class="unit">°</span></div></div>`;
+    }).join("");
+  },
+  sensors() {
+    const v = S.voltages || [], r = S.resistive || [];
+    const row = (n, val, ok) => `<div class="cur" style="grid-template-columns:1fr 120px"><span class="name">${esc(n)}</span>
+      <span class="a ${ok ? "" : "muted"}">${val}</span></div>`;
+    return `<div class="tile"><div class="lbl">Voltage inputs</div>${v.length ? v.map(x =>
+        row(x.name, x.connected ? num(x.voltage_v, 2) + " V" : "not connected", x.connected)).join("") : `<div class="muted">None</div>`}</div>
+      <div class="tile"><div class="lbl">Resistive inputs</div>${r.length ? r.map(x =>
+        row(x.name, x.connected ? x.ohm + " Ω" : "not connected", x.connected)).join("") : `<div class="muted">None</div>`}</div>`;
+  },
+  alarms() {
+    const act = S.alarms || [];
+    let h = `<div class="tile full"><div class="lbl">Active alarms</div>` + (act.length ? act.map(a =>
+      `<div class="alarm-item"><div class="txt"><b>${esc(a.label)}</b><div class="muted">${esc(alarmDetail(a))}</div></div>
+        <button class="btn" onclick="alarmAct('${esc(a.id)}','snooze',5)">Snooze 5</button>
+        <button class="btn" onclick="alarmAct('${esc(a.id)}','snooze',30)">Snooze 30</button>
+        <button class="btn danger" onclick="alarmAct('${esc(a.id)}','dismiss')">Dismiss</button></div>`).join("")
+      : `<div class="muted">No active alarms</div>`) + `</div>`;
+    h += `<div class="tile full"><div class="lbl">Alarm settings</div><div class="rules-wrap" id="rules-editor">${rulesEditor()}</div>
+      <div class="row"><button class="btn" onclick="addRule()">Add alarm</button>
+      <button class="btn primary" onclick="saveRules()">Save</button><span class="muted" id="rules-msg"></span></div></div>`;
+    return h;
+  },
+  system() {
+    const p = S.pico || {};
+    const skew = p.clock_utc ? Math.round(p.clock_utc - Date.now() / 1000) : null;
+    let h = `<div class="tile"><div class="lbl">Pico link</div><div class="row">
+      ${kv("Status", S.online ? "Online" : "Offline", S.online ? "c-green" : "c-red")}
+      ${kv("Address", esc(S.pico_ip || "searching…"))}${kv("Mode", esc(S.mode || "—"))}
+      ${kv("Last packet", S.last_seen_ago == null ? "—" : num(S.last_seen_ago, 1) + " s ago")}
+      ${kv("Packets", S.packets ?? "—")}${kv("Rejected", S.bad_packets ?? "—")}</div>
+      ${S.error ? `<div class="c-red">${esc(S.error)}</div>` : ""}
+      <div class="muted">Devices read ${S.discovered_at ? new Date(S.discovered_at * 1000).toLocaleString() : "—"}</div></div>
+      <div class="tile"><div class="lbl">Setup</div><div class="row">
+      ${kv("Address from", esc({setup: "setup", env: "PICO_IP setting", auto: "first Pico heard", replay: "replay file"}[SU?.ip_source] || "—"))}
+      ${kv("Setup", SU?.complete ? (SU.completed_at ? "done " + new Date(SU.completed_at * 1000).toLocaleDateString() : "skipped") : "not done")}</div>
+      <div class="muted">Change the Pico's address, or check every screen against the Pico again.</div>
+      <div class="actions" style="display:flex"><button class="btn primary" onclick="wizRestart()">Run setup again</button></div></div>
+      <div class="tile"><div class="lbl">Pico</div><div class="row">
+      ${kv("Supply", num(p.supply_v, 2) + " V")}
+      ${kv("Clock (UTC)", p.clock_utc ? new Date(p.clock_utc * 1000).toISOString().slice(0, 19).replace("T", " ") : "—")}
+      ${kv("Clock offset", skew == null ? "—" : signed(skew, 0) + " s")}
+      ${kv("Barograph", S.barograph ? `${S.barograph.samples} samples, ${num(S.barograph.hours, 0)} h` : "not heard yet")}</div></div>`;
+    const all = ["batteries", "tanks", "temperatures", "barometers", "inclinometers", "currents", "voltages", "resistive", "unknown"]
+      .flatMap(g => (S[g] || []).map(d => ({...d, group: g})));
+    h += `<div class="tile full"><div class="lbl">Diagnostics · raw sensor slots (for decoding the rest of the protocol)</div>
+      <pre class="raw">${esc(all.map(d => `#${d.id} ${d.kind} "${d.name}" ` +
+        (d.raw || []).map((r, i) => r ? `[${i}] ${r.hex} f=${r.first} s=${r.second} n=${r.signed}` : `[${i}] —`).join("  ")).join("\n"))}
+${esc((p.internal_raw || []).map((r, i) => r ? `pico_internal[${i}] ${r.hex} s=${r.second} n=${r.signed}` : `pico_internal[${i}] —`).join("\n"))}</pre></div>`;
+    return h;
+  },
+};
+
+function updateNav() {
+  const hide = {tilt: !(S.inclinometers || []).length, baro: !(S.barometers || []).length};
+  for (const [id] of SCREENS) {
+    const b = $("nav").querySelector(`[data-s=${id}]`);
+    b.hidden = !!hide[id] && current !== id;
+  }
+}
+
+let editing = false;   // don't re-render the alarm editor while it has focus
+function render() {
+  if (current === "alarms" && editing) return;   // keep the editor; chip and modal still update
+  if (pressing) { renderPending = true; return; }   // never swap a button out from under a tap
+  $("s-" + current).innerHTML = R[current]();
+  let missing = false;
+  for (const [id, c] of Object.entries(charts)) {
+    if (!$(id)) continue;
+    const cached = chartCache[c.key + "|" + c.hours];
+    if (cached) drawChart($(id), cached.points, c);
+    else missing = true;
+  }
+  if (missing && !chartsLoading) { chartsLoading = true; loadCharts(false).finally(() => { chartsLoading = false; }); }
+}
+let chartsLoading = false;
+let pressing = false, renderPending = false;
+let pressTimer = null;
+document.addEventListener("pointerdown", () => {
+  pressing = true;
+  clearTimeout(pressTimer);
+  pressTimer = setTimeout(release, 3000);   // in case the release happens outside the window
+}, true);
+const release = () => setTimeout(() => {
+  pressing = false;
+  if (renderPending) { renderPending = false; render(); }
+}, 250);   // let the click handler run first
+document.addEventListener("pointerup", release, true);
+document.addEventListener("pointercancel", release, true);
+async function loadBaroTrend() {
+  const b = S.barometers?.[0];
+  if (!b) return;
+  try {
+    const d = await (await fetch(`/api/history?key=${encodeURIComponent(b.key + ".pressure_mbar")}&hours=3&points=60`)).json();
+    chartCache[b.key + ".pressure_mbar|3"] = {at: Date.now(), points: d.points || [], source: d.source};
+    if (current === "home" || current === "baro") render();
+  } catch (_) {}
+}
+// Called on every update: refresh the trend each minute, or every 5 s until
+// there is some history (the Pico's barograph arrives a second or so after start).
+let trendAt = 0;
+function maybeLoadBaroTrend() {
+  const b = S.barometers?.[0];
+  if (!b) return;
+  const have = (chartCache[b.key + ".pressure_mbar|3"]?.points?.length || 0) > 1;
+  if (Date.now() - trendAt < (have ? 60000 : 5000)) return;
+  trendAt = Date.now();
+  loadBaroTrend();
+}
+
+// ── alarms ────────────────────────────────────────────────────────────────
+let rules = [], metricList = {};
+const hidden = new Set();       // alarms hidden on this screen only (Pico "Hide")
+function alarmDetail(a) {
+  return `${a.condition === "below" ? "below" : "above"} ${a.limit}${a.unit ? " " + a.unit : ""} · now ${num(a.value, 2)}${a.unit ? " " + a.unit : ""}`;
+}
+async function alarmAct(id, act, minutes) {
+  await fetch(`/api/alarms/${encodeURIComponent(id)}/${act}` + (act === "snooze" ? `?minutes=${minutes}` : ""), {method: "POST"});
+  S.alarms = (S.alarms || []).filter(a => a.id !== id);
+  updateAlarmUi(); render();
+}
+let modalId = null;
+function modalAct(act, minutes) {
+  const id = modalId; $("modal").classList.remove("on"); modalId = null;
+  if (act === "hide") { hidden.add(id); updateAlarmUi(); return; }
+  alarmAct(id, act, minutes);
+}
+let audio = null;
+function beep() {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.frequency.value = 880; g.gain.value = 0.15; o.connect(g); g.connect(audio.destination);
+    o.start(); o.stop(audio.currentTime + 0.25);
+  } catch (_) { /* audio blocked until the screen is touched once */ }
+}
+function updateAlarmUi() {
+  const act = S.alarms || [];
+  const ids = new Set(act.map(a => a.id));
+  for (const id of hidden) if (!ids.has(id)) hidden.delete(id);
+  $("alarm-chip").textContent = act.length + (act.length === 1 ? " alarm" : " alarms");
+  $("alarm-chip").classList.toggle("on", act.length > 0);
+  const show = act.find(a => !hidden.has(a.id));
+  if (show && modalId !== show.id) {
+    modalId = show.id;
+    $("m-title").textContent = show.label;
+    $("m-detail").textContent = alarmDetail(show);
+    $("modal").classList.add("on");
+    if (!show.silent) beep();
+  } else if (!show && modalId) {
+    $("modal").classList.remove("on"); modalId = null;
+  }
+}
+setInterval(() => { if (modalId) { const a = (S.alarms || []).find(x => x.id === modalId); if (a && !a.silent) beep(); } }, 5000);
+
+async function loadRules() {
+  const [r, m] = await Promise.all([fetch("/api/alarms").then(x => x.json()), fetch("/api/metrics").then(x => x.json())]);
+  rules = r.rules || []; metricList = m || {};
+  if (current === "alarms" && !editing) render();
+}
+function rulesEditor() {
+  const opts = sel => Object.entries(metricList).map(([k, m]) =>
+    `<option value="${esc(k)}" ${k === sel ? "selected" : ""}>${esc(m.label)}${m.unit ? " (" + esc(m.unit) + ")" : ""}</option>`).join("") +
+    (sel && !metricList[sel] ? `<option value="${esc(sel)}" selected>${esc(sel)} (not present)</option>` : "");
+  return `<table class="rules"><tr><th>Name</th><th>Reading</th><th>When</th><th>Limit</th><th>Delay s</th><th>On</th><th>Silent</th><th></th></tr>` +
+    rules.map((r, i) => `<tr data-i="${i}">
+      <td><input data-f="label" value="${esc(r.label)}"></td>
+      <td><select data-f="metric">${opts(r.metric)}</select></td>
+      <td><select data-f="condition"><option ${r.condition === "below" ? "selected" : ""}>below</option><option ${r.condition === "above" ? "selected" : ""}>above</option></select></td>
+      <td><input data-f="value" type="number" step="any" value="${esc(r.value)}" style="width:80px"></td>
+      <td><input data-f="delay_s" type="number" step="1" min="0" value="${esc(r.delay_s)}" style="width:70px"></td>
+      <td><input data-f="enabled" type="checkbox" ${r.enabled ? "checked" : ""}></td>
+      <td><input data-f="silent" type="checkbox" ${r.silent ? "checked" : ""}></td>
+      <td><button class="btn" onclick="rules.splice(${i},1);editing=false;render()">✕</button></td></tr>`).join("") + `</table>`;
+}
+function readRules() {
+  document.querySelectorAll("#rules-editor tr[data-i]").forEach(tr => {
+    const r = rules[+tr.dataset.i];
+    tr.querySelectorAll("[data-f]").forEach(el => {
+      const f = el.dataset.f;
+      r[f] = el.type === "checkbox" ? el.checked : el.type === "number" ? Number(el.value) : el.value;
+    });
+  });
+}
+function addRule() {
+  readRules();
+  const first = Object.keys(metricList)[0] || "";
+  rules.push({id: "rule-" + Date.now().toString(36), metric: first, condition: "below", value: 0,
+              label: "New alarm", delay_s: 30, enabled: true, silent: false});
+  editing = false; render(); editing = true;
+}
+async function saveRules() {
+  readRules();
+  const r = await fetch("/api/alarms", {method: "PUT", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({rules})});
+  const body = await r.json().catch(() => ({}));
+  editing = false;
+  $("rules-msg") && ($("rules-msg").textContent = r.ok ? "Saved" : "Error: " + (body.detail || r.status));
+  if (r.ok) setTimeout(loadRules, 300);
+}
+document.addEventListener("focusin", e => { if (e.target.closest("#rules-editor")) editing = true; });
+
+// ── first-run setup ───────────────────────────────────────────────────────
+// Welcome → find the Pico → live readings arriving → each screen checked
+// against the Pico's own display → summary. Re-run from the System screen.
+const ISSUES_URL = "https://github.com/synick/pico-dashboard/issues";
+const CHECKS = {
+  batteries: {label: "Batteries", has: () => (S.batteries || []).length,
+    what: "Open the battery screen on your Pico. Compare each battery's name, state of charge (%), voltage and current. Current is negative while the battery is discharging. Time to go can differ by a few minutes: the Pico averages the current.",
+    wrong: "Battery names, capacity and type come from the Pico's own battery settings: change them on the Pico, then press Re-read devices."},
+  tanks: {label: "Tanks", has: () => (S.tanks || []).length,
+    what: "Compare each tank's name, level (%) and volume (litres) with the Pico's tank screen. Colours follow the fluid type set on the Pico.",
+    wrong: "Tank names, fluid type and capacity are set on the Pico: change them there, then press Re-read devices."},
+  temps: {label: "Temperatures", has: () => (S.temperatures || []).length,
+    what: "Compare each temperature sensor's name and reading (°C) with the Pico.",
+    wrong: "Sensor names are set on the Pico: rename them there, then press Re-read devices."},
+  currents: {label: "Current sensors", has: () => (S.currents || []).length,
+    what: "Compare each current sensor (shunt) with the Pico: things using power show negative amps, chargers positive. Watts are amps × battery voltage, so they can differ slightly from the Pico.",
+    wrong: "Shunt names and direction are set on the Pico: change them there, then press Re-read devices."},
+  baro: {label: "Barograph", has: () => (S.barometers || []).length,
+    what: "Compare the pressure (mbar) and the shape of the graph with the Pico's barograph. The history comes from the Pico itself, so the last 72 hours are there straight away.",
+    wrong: "Pressure and history both come straight from the Pico, so a difference here is most likely a decoding problem."},
+  sensors: {label: "User sensors", has: () => (S.voltages || []).length + (S.resistive || []).length,
+    what: "Compare the voltage and resistive inputs with the Pico. A resistive input with nothing connected shows 'not connected'.",
+    wrong: "Input names are set on the Pico: rename them there, then press Re-read devices."},
+  tilt: {label: "Inclinometer", has: () => (S.inclinometers || []).length,
+    what: "Compare pitch and roll with the Pico's inclinometer screen.",
+    wrong: "Support for the inclinometer is untested, so differences here are useful to hear about."},
+};
+const WRONG_TAIL = ` If a number is clearly wrong (for example ten times too big, or the wrong sign), please <a href="${ISSUES_URL}" target="_blank" rel="noopener" style="color:var(--cyan)">open an issue</a> with a photo of the Pico's screen. You can carry on either way.`;
+
+let SU = null;                       // last /api/setup answer
+let wiz = null;                      // {step, list, i, test, timer}
+
+async function setupFetch() {
+  try { SU = await (await fetch("/api/setup")).json(); } catch (_) {}
+  return SU;
+}
+async function setupPost(path, body) {
+  const r = await fetch("/api/setup/" + path, {method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(body || {})});
+  let d = {};
+  try { d = await r.json(); } catch (_) {}
+  if (!r.ok) throw new Error(d.detail || ("HTTP " + r.status));
+  return d;
+}
+async function setupInit() {
+  await setupFetch();
+  if (SU && !SU.complete) wizStart();
+}
+function wizStart() {
+  wiz = {step: "welcome", list: [], i: 0, test: null, liveSince: 0};
+  $("setup").classList.add("on");
+  wizShow();
+}
+function wizEnd() {
+  clearInterval(wiz?.timer);
+  wiz = null;
+  $("setup").classList.remove("on");
+  $("checkbar").classList.remove("on", "wrong");
+  document.body.classList.remove("checking");
+}
+function wizGo(step) {
+  clearInterval(wiz.timer);
+  wiz.step = step;
+  if (step === "check") return wizCheckShow();
+  $("checkbar").classList.remove("on", "wrong");
+  document.body.classList.remove("checking");
+  $("setup").classList.add("on");
+  wizShow();
+}
+const stepLine = n => `<div class="steps">Setup · step ${n} of 4</div>`;
+
+function wizShow() {
+  const w = $("wz"), replay = SU?.mode === "replay";
+  if (wiz.step === "welcome") {
+    w.innerHTML = `${stepLine(1)}<h1>Welcome to pico-dash</h1>
+      <p>pico-dash shows your Simarine Pico's readings in any browser on your network, keeps their history and raises alarms.
+      Setup takes a few minutes:</p>
+      <ol><li>Find your Pico on the network.</li><li>Check live readings are arriving.</li>
+      <li>Go through each screen and compare it with the Pico's own display.</li></ol>
+      ${replay ? `<div class="card"><b>Replay mode</b><span class="muted">pico-dash is playing back a recorded capture, so there is no Pico to find. The address step is skipped.</span></div>` : ""}
+      <div class="actions"><button class="btn primary" onclick="wizGo('${replay ? "live" : "find"}')">Start setup</button>
+      <button class="btn" onclick="wizSkip()">Skip for now</button></div>
+      <p class="muted">You can run setup again at any time from the System screen.</p>`;
+  } else if (wiz.step === "find") {
+    const pre = SU?.ip_source === "setup" || SU?.ip_source === "env" ? (SU.pico_ip || "") : "";
+    w.innerHTML = `${stepLine(2)}<h1>Find your Pico</h1>
+      <p>pico-dash listens for the Pico on your network. If it's already broadcasting, it appears below.</p>
+      <div id="wz-heard"></div>
+      <h2>Or enter its IP address</h2>
+      <div class="actions"><input type="text" id="wz-ip" inputmode="decimal" autocomplete="off" spellcheck="false"
+        placeholder="e.g. 192.168.1.50" value="${esc(pre)}" onkeydown="if(event.key==='Enter')wizTest()">
+        <button class="btn" id="wz-test" onclick="wizTest()">Test</button></div>
+      <div id="wz-result"></div>
+      <details ${pre ? "" : "open"}><summary>How do I find my Pico's IP address?</summary>
+      <div class="card" style="margin-top:10px">
+      <ol>
+        <li>On the Pico, open the menu and go to <b>Wi-Fi</b> (section 8.4 of the Pico manual). Wi-Fi <b>Operation</b> must be <b>On</b>.</li>
+        <li>Look at <b>Mode</b>:
+          <ul>
+            <li><b>STA</b> (station): the Pico has joined your router's Wi-Fi. <b>TCP IP</b> is its address: enter it above.
+              Tip: in your router, reserve that address for the Pico (a "DHCP reservation") so it never changes.</li>
+            <li><b>AP</b> (access point): the Pico runs its own Wi-Fi network, named <code>pico</code> plus four digits.
+              The computer running pico-dash has to join that network, and <b>TCP IP</b> is then the Pico's address.
+              STA mode is usually better: the Pico stays on your normal network and, per the manual, more than one app can connect at once.</li>
+          </ul></li>
+        <li>No access to the Pico's menu? Your router's list of connected devices (DHCP clients) shows it too: look for the device that appears when the Pico's Wi-Fi is switched on.</li>
+      </ol>
+      <p class="muted">Still nothing? The computer running pico-dash must be on the same network as the Pico. In Docker, the
+      container needs <code>network_mode: host</code> (as in the supplied docker-compose.yml): Docker Desktop on Mac and Windows can't see the local network.</p>
+      </div></details>
+      <div class="actions"><button class="btn" onclick="wizGo('welcome')">◀ Back</button></div>`;
+    wizHeard();
+    wiz.timer = setInterval(async () => { await setupFetch(); if (wiz?.step === "find") wizHeard(); }, 2000);
+  } else if (wiz.step === "live") {
+    wiz.liveSince = Date.now();
+    w.innerHTML = `${stepLine(3)}<h1>Live readings</h1>
+      <p>pico-dash reads the Pico's device list over TCP, then listens to the readings it broadcasts several times a second.</p>
+      <div class="card" id="wz-live"></div>
+      <div class="actions"><button class="btn" onclick="wizGo('${replay ? "welcome" : "find"}')">◀ Back</button>
+        <button class="btn primary" id="wz-next" onclick="wizBeginChecks()" disabled>Next: check the screens ▶</button></div>`;
+    wizLive();
+    wiz.timer = setInterval(async () => { await setupFetch(); if (wiz?.step === "live") wizLive(); }, 1500);
+  } else if (wiz.step === "done") {
+    const rows = wiz.list.map(id => {
+      const c = SU?.checks?.[id];
+      return `<div class="tick"><b class="${c?.ok ? "c-green" : c ? "c-red" : ""}">${c?.ok ? "✓" : c ? "✗" : "–"}</b>${CHECKS[id].label}</div>`;
+    }).join("");
+    const bad = wiz.list.filter(id => SU?.checks?.[id] && !SU.checks[id].ok);
+    w.innerHTML = `${stepLine(4)}<h1>All set</h1>
+      <p>pico-dash is reading your Pico at <b>${esc(S.pico_ip || SU?.pico_ip || "—")}</b>.</p>
+      <div class="card">${rows || `<span class="muted">The Pico reported no sensors to check.</span>`}</div>
+      ${bad.length ? `<p>You marked ${bad.map(id => CHECKS[id].label).join(", ")} as not matching. If it isn't something set on the Pico,
+        please <a href="${ISSUES_URL}" target="_blank" rel="noopener" style="color:var(--cyan)">open an issue</a> with a photo of the Pico's screen and a screenshot of pico-dash.</p>` : ""}
+      <p class="muted">Next: set up alarms on the Alarms screen. Defaults for low battery and tank levels are already there.</p>
+      <div class="actions"><button class="btn" onclick="wizCheckMove(-1)">◀ Back</button>
+        <button class="btn primary" onclick="wizFinish()">Go to the dashboard</button></div>`;
+  }
+  $("setup").scrollTop = 0;
+}
+
+function wizHeard() {
+  const el = $("wz-heard");
+  if (!el || pressing) return;
+  const heard = SU?.heard || [];
+  const sig = heard.map(h => h.ip).join(",");
+  if (el.dataset.sig === sig) return;
+  el.dataset.sig = sig;
+  el.innerHTML = heard.length ? heard.map(h => `<div class="card good"><div class="tick"><b class="c-green">●</b>
+      <span>Pico broadcasting at <b>${esc(h.ip)}</b></span></div>
+      <div class="actions"><button class="btn primary" onclick="wizUse('${esc(h.ip)}', this)">Use this Pico</button></div></div>`).join("")
+    : `<div class="card"><div class="tick"><b class="dot wait" style="margin-top:4px"></b><span>Listening for a Pico on the network…</span></div>
+      <span class="muted">Nothing heard yet. That's normal if the Pico is on a different network or Docker isn't using host networking: enter the address below instead.</span></div>`;
+}
+
+async function wizTest() {
+  const ip = $("wz-ip").value.trim(), res = $("wz-result");
+  if (!ip) { $("wz-ip").focus(); return; }
+  $("wz-test").disabled = true;
+  res.innerHTML = `<div class="card"><span class="muted">Asking ${esc(ip)} for its device list…</span></div>`;
+  try {
+    const d = await setupPost("test", {ip});
+    if (d.ok) {
+      const KIND = {battery: "battery", tank: "tank", current: "current sensor", temperature: "temperature",
+        barometer: "barometer", voltage: "voltage input", resistive: "resistive input", inclinometer: "inclinometer"};
+      const names = d.devices.slice(0, 8).map(x => `${esc(x.name)} <span class="muted">(${esc(KIND[x.kind] || x.kind)})</span>`).join(", ");
+      res.innerHTML = `<div class="card good"><div class="tick"><b class="c-green">✓</b><span>Found a Pico at <b>${esc(d.ip)}</b> with ${d.count} sensors</span></div>
+        <span>${names}${d.count > 8 ? ", …" : ""}</span>
+        <div class="actions"><button class="btn primary" onclick="wizUse('${esc(d.ip)}', this)">Use this Pico</button></div></div>`;
+    } else {
+      res.innerHTML = `<div class="card bad"><div class="tick"><b class="c-red">✗</b><span>No Pico found at <b>${esc(d.ip)}</b></span></div>
+        <span>${esc(d.hint)}</span><span class="muted">Details: ${esc(d.error)}</span></div>`;
+    }
+  } catch (e) {
+    res.innerHTML = `<div class="card bad"><span>${esc(e.message)}</span></div>`;
+  }
+  $("wz-test") && ($("wz-test").disabled = false);
+}
+
+async function wizUse(ip, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    await setupPost("pico", {ip});
+    await setupFetch();
+    wizGo("live");
+  } catch (e) {
+    if (btn) btn.disabled = false;
+    $("wz-result").innerHTML = `<div class="card bad"><span>${esc(e.message)}</span></div>`;
+  }
+}
+
+function wizLive() {
+  const el = $("wz-live");
+  if (!el) return;
+  const nDev = ["batteries", "tanks", "temperatures", "barometers", "inclinometers", "currents", "voltages", "resistive"]
+    .reduce((n, g) => n + (S[g] || []).length, 0);
+  const read = SU?.devices_read || nDev > 0, live = !!S.online, slow = Date.now() - wiz.liveSince > 20000;
+  const row = (ok, text, wait) => `<div class="tick"><b class="${ok ? "c-green" : wait ? "" : "c-red"}">${ok ? "✓" : wait ? "…" : "✗"}</b><span>${text}</span></div>`;
+  let h = row(true, `Pico address: <b>${esc(S.pico_ip || SU?.pico_ip || "searching…")}</b>`)
+    + row(read, read ? `Device list read: ${nDev} sensors` : "Reading the device list…", !slow)
+    + row(live, live ? `Live readings arriving (${S.packets ?? 0} so far)` : "Waiting for live readings…", !slow)
+    + row(!!S.barograph, S.barograph ? `Barograph history received (${num(S.barograph.hours, 0)} h)` : "Barograph history (only if the Pico has a barometer)", true);
+  if (slow && !read) h += `<p class="c-yellow">The Pico isn't answering. ${SU?.error ? esc(SU.error) + ". " : ""}Go back and test the address again; close the Simarine app if it's open (the Pico serves one app connection at a time).</p>`;
+  else if (slow && !live) h += `<p class="c-yellow">The device list was read, but no live readings arrive. The Pico broadcasts them over UDP port 43210:
+    in Docker use <code>network_mode: host</code>, check no firewall blocks UDP 43210, and in AP mode check the Pico's Wi-Fi screen shows a UDP IP ending in .255.</p>`;
+  el.innerHTML = h;
+  $("wz-next").disabled = !(read && live);
+}
+
+function wizBeginChecks() {
+  wiz.list = Object.keys(CHECKS).filter(id => CHECKS[id].has());
+  wiz.i = 0;
+  wizGo(wiz.list.length ? "check" : "done");
+}
+function wizCheckShow() {
+  const id = wiz.list[wiz.i], c = CHECKS[id];
+  $("setup").classList.remove("on");
+  $("checkbar").classList.add("on");
+  $("checkbar").classList.remove("wrong");
+  document.body.classList.add("checking");
+  $("cb-step").textContent = `Setup · check ${wiz.i + 1} of ${wiz.list.length} · ${c.label}`;
+  $("cb-what").textContent = c.what;
+  $("cb-help").innerHTML = esc(c.wrong) + WRONG_TAIL;
+  $("cb-wrong").textContent = "Something's wrong";
+  $("cb-wrong").onclick = wizWrong;
+  $("cb-reread").hidden = true;
+  $("cb-ok").textContent = wiz.i + 1 < wiz.list.length ? "Looks right ▶" : "Looks right: finish ▶";
+  go(id);
+}
+function wizWrong() {
+  $("checkbar").classList.add("wrong");
+  $("cb-reread").hidden = SU?.mode === "replay";
+  $("cb-wrong").textContent = "Doesn't match: next ▶";
+  $("cb-wrong").onclick = () => wizAnswer(false);
+}
+async function wizReread(btn) {
+  btn.disabled = true;
+  try { await setupPost("reread"); } catch (_) {}
+  setTimeout(() => { btn.disabled = false; }, 4000);
+}
+async function wizAnswer(ok) {
+  try { await setupPost("check", {screen: wiz.list[wiz.i], ok}); await setupFetch(); } catch (_) {}
+  wizCheckMove(1);
+}
+function wizCheckMove(d) {
+  if (wiz.step === "done") { wiz.i = wiz.list.length - 1; return wizGo(wiz.list.length ? "check" : "live"); }
+  wiz.i += d;
+  if (wiz.i < 0) return wizGo("live");
+  if (wiz.i >= wiz.list.length) return wizGo("done");
+  wizCheckShow();
+}
+async function wizFinish() {
+  try { await setupPost("complete"); await setupFetch(); } catch (_) {}
+  wizEnd();
+  go("home");
+}
+async function wizSkip() {
+  try { await setupPost("complete"); await setupFetch(); } catch (_) {}
+  wizEnd();
+}
+async function wizRestart() {
+  try { await setupPost("restart"); await setupFetch(); } catch (_) {}
+  wizStart();
+}
+function wizOnData() {
+  if (wiz?.step === "live") wizLive();
+}
+
+// ── live data ─────────────────────────────────────────────────────────────
+function onData(d) {
+  S = d;
+  $("pico-dot").className = "dot " + (d.online ? "ok" : "bad");
+  $("offline").classList.toggle("on", !d.online);
+  updateNav(); updateAlarmUi(); render();
+  maybeLoadBaroTrend();
+  wizOnData();
+}
+let ws = null, wsDelay = 1000;
+function connect() {
+  $("ws-dot").className = "dot wait";
+  ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
+  ws.onopen = () => { $("ws-dot").className = "dot ok"; wsDelay = 1000; };
+  ws.onmessage = e => { try { onData(JSON.parse(e.data)); } catch (_) {} };
+  ws.onclose = () => { $("ws-dot").className = "dot bad"; setTimeout(connect, wsDelay); wsDelay = Math.min(wsDelay * 2, 30000); };
+  ws.onerror = () => ws.close();
+}
+setInterval(() => { $("clock").textContent = new Date().toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}); }, 1000);
+setInterval(loadRules, 60000);
+
+go(current);
+connect();
+loadRules();
+setupInit();
+fetch("/api/stats").then(r => r.json()).then(onData).catch(() => {});
+</script>
+</body>
+</html>

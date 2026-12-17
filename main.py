@@ -1,0 +1,339 @@
+"""
+pico-dash: a web replica of the Simarine Pico display, fed over Wi-Fi.
+
+Endpoints:
+  GET  /                          dashboard (single page)
+  GET  /api/health                liveness + Pico online flag
+  GET  /api/stats                 full snapshot: devices, readings, alarms
+  GET  /api/devices               device list learned from the Pico
+  GET  /api/metrics               every numeric reading, flattened
+  GET  /api/history?key=&hours=   averaged history for one metric
+  GET  /api/alarms                alarm rules + active alarms
+  PUT  /api/alarms                replace alarm rules
+  POST /api/alarms/{id}/snooze    ?minutes=5|30
+  POST /api/alarms/{id}/dismiss
+  GET  /api/setup                 first-run setup state + Picos heard
+  POST /api/setup/test            {ip}: read a Pico's device list, change nothing
+  POST /api/setup/pico            {ip}: use this Pico ("" = first one heard)
+  POST /api/setup/check           {screen, ok}: a screen matched the Pico (or not)
+  POST /api/setup/reread          re-read the device list (after renaming on the Pico)
+  POST /api/setup/complete | /restart
+  WS   /ws                        pushes the snapshot every WS_PUSH_INTERVAL
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+import uvicorn
+from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse
+from pydantic import BaseModel
+
+from backend.alarms import AlarmEngine
+from backend.history import History
+from backend.metrics import flatten
+from backend.settings import CHECK_SCREENS, Settings, valid_pico_ip
+from backend.simarine import PicoClient
+from backend.simarine.protocol import ProtocolError
+
+logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"),
+                    format="%(asctime)s  %(levelname)-8s  %(name)s  %(message)s")
+log = logging.getLogger("pico-dash")
+
+BASE_DIR = Path(__file__).resolve().parent
+DATA_DIR = Path(os.getenv("DATA_DIR", BASE_DIR / "data"))
+WS_PUSH_INTERVAL = float(os.getenv("WS_PUSH_INTERVAL", "1.0"))
+
+pico = PicoClient(
+    ip=os.getenv("PICO_IP", ""),
+    udp_port=int(os.getenv("PICO_UDP_PORT", "43210")),
+    tcp_port=int(os.getenv("PICO_TCP_PORT", "5001")),
+    replay_file=os.getenv("PICO_REPLAY_FILE") or None,
+)
+history = History(DATA_DIR / "history.db",
+                  interval_s=float(os.getenv("HISTORY_INTERVAL_S", "60")),
+                  keep_days=float(os.getenv("HISTORY_DAYS", "30")))
+alarms = AlarmEngine(DATA_DIR / "alarms.json")
+settings = Settings(DATA_DIR / "settings.json")
+ENV_PICO_IP = os.getenv("PICO_IP", "")
+
+_latest: dict[str, Any] = {}
+_ws_clients: set[WebSocket] = set()
+
+
+def _payload() -> dict[str, Any]:
+    return _latest or {"online": False}
+
+
+async def _tick_loop() -> None:
+    """Once a second: decode, evaluate alarms, record history."""
+    global _latest
+    while True:
+        try:
+            snap = pico.snapshot()
+            metrics = flatten(snap)
+            if pico.devices:
+                alarms.ensure_defaults(snap)
+            alarms.evaluate(metrics)
+            if snap["online"]:
+                history.add(metrics)
+            await history.maybe_flush()
+            snap["alarms"] = alarms.active(metrics)
+            _latest = snap
+        except Exception:  # keep the loop alive whatever one tick does
+            log.exception("tick failed")
+        await asyncio.sleep(1.0)
+
+
+async def _broadcast_loop() -> None:
+    while True:
+        await asyncio.sleep(WS_PUSH_INTERVAL)
+        if not _ws_clients:
+            continue
+        payload = _payload()
+        dead = set()
+        for ws in list(_ws_clients):
+            try:
+                await ws.send_json(payload)
+            except Exception:
+                dead.add(ws)
+        _ws_clients.difference_update(dead)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    alarms.load()
+    settings.load()
+    if settings.pico_ip and not pico.replay_file:
+        pico.set_ip(settings.pico_ip)       # chosen in setup: wins over PICO_IP
+    await pico.start()
+    tasks = [asyncio.create_task(_tick_loop()), asyncio.create_task(_broadcast_loop())]
+    log.info("pico-dash started (data in %s)", DATA_DIR)
+    try:
+        yield
+    finally:
+        for t in tasks:
+            t.cancel()
+        await pico.stop()
+
+
+app = FastAPI(title="pico-dash", lifespan=lifespan)
+
+
+@app.get("/", include_in_schema=False)
+async def index():
+    # no-cache: a kiosk browser must pick up a new dashboard after an update.
+    return FileResponse(BASE_DIR / "frontend" / "templates" / "dashboard.html",
+                        headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/api/health")
+async def api_health():
+    return {"ok": True, "online": pico.online, "mode": "replay" if pico.replay_file else "live"}
+
+
+@app.get("/api/stats")
+async def api_stats():
+    return _payload()
+
+
+@app.get("/api/devices")
+async def api_devices():
+    return [d.public() for d in pico.devices if d.kind not in ("null", "system")]
+
+
+@app.get("/api/metrics")
+async def api_metrics():
+    return flatten(pico.snapshot())
+
+
+def _bucket(pts: list[tuple[float, float]], hours: float, points: int) -> list[list[float]]:
+    """Average points into at most `points` time buckets."""
+    size = max(hours * 3600 / points, 1)
+    buckets: dict[int, list[float]] = {}
+    for t, v in pts:
+        buckets.setdefault(int(t // size), []).append(v)
+    return [[int(b * size), round(sum(vs) / len(vs), 3)] for b, vs in sorted(buckets.items())]
+
+
+@app.get("/api/history")
+async def api_history(key: str, hours: float = Query(24, gt=0, le=24 * 30),
+                      points: int = Query(300, ge=10, le=2000)):
+    # Barometric pressure: the Pico keeps 72 h itself, so use that when heard.
+    if key.startswith("barometer.") and key.endswith(".pressure_mbar"):
+        pico_pts = pico.barograph_points(hours)
+        if pico_pts:
+            return {"key": key, "hours": hours, "source": "pico",
+                    "points": _bucket(pico_pts, hours, points)}
+    return {"key": key, "hours": hours, "source": "local",
+            "points": await history.query(key, hours, points)}
+
+
+@app.get("/api/alarms")
+async def api_alarms():
+    from dataclasses import asdict
+    return {"rules": [asdict(r) for r in alarms.rules], "active": _payload().get("alarms", [])}
+
+
+class AlarmRules(BaseModel):
+    rules: list[dict[str, Any]]
+
+
+@app.put("/api/alarms")
+async def api_put_alarms(body: AlarmRules):
+    try:
+        alarms.replace_rules(body.rules)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"ok": True, "count": len(alarms.rules)}
+
+
+@app.post("/api/alarms/{rule_id}/snooze")
+async def api_snooze(rule_id: str, minutes: float = Query(5, gt=0, le=24 * 60)):
+    alarms.snooze(rule_id, minutes)
+    return {"ok": True}
+
+
+@app.post("/api/alarms/{rule_id}/dismiss")
+async def api_dismiss(rule_id: str):
+    alarms.dismiss(rule_id)
+    return {"ok": True}
+
+
+# ── first-run setup ─────────────────────────────────────────────────────────
+
+def _ip_source() -> str:
+    if pico.replay_file:
+        return "replay"
+    if settings.pico_ip:
+        return "setup"
+    return "env" if ENV_PICO_IP else "auto"
+
+
+@app.get("/api/setup")
+async def api_setup():
+    return {
+        "complete": settings.setup_complete,
+        "completed_at": settings.completed_at,
+        "mode": "replay" if pico.replay_file else "live",
+        "pico_ip": pico.ip or None,
+        "ip_source": _ip_source(),
+        "online": pico.online,
+        "devices_read": bool(pico.devices),
+        "error": pico.last_error or None,
+        "heard": pico.heard_picos(),
+        "screens": list(CHECK_SCREENS),
+        "checks": settings.checks,
+    }
+
+
+class PicoAddress(BaseModel):
+    ip: str
+
+
+def _probe_hint(exc: Exception) -> str:
+    text = str(exc).lower()
+    if isinstance(exc, (asyncio.TimeoutError, TimeoutError)) or "timed out" in text:
+        return ("No answer. Check the address on the Pico (Wi-Fi menu, TCP IP), that this "
+                "computer is on the same network, and that the Pico's Wi-Fi is switched on.")
+    if "refused" in text:
+        return ("Something answered but refused the connection. Either it isn't a Pico, or the "
+                "Pico is busy with another app: close the Simarine app and try again.")
+    if "no route" in text or "unreachable" in text:
+        return ("This address can't be reached from here. Is this computer on the same Wi-Fi "
+                "or network as the Pico? In Docker, the container needs network_mode: host.")
+    return "The Pico didn't answer as expected. Wait a few seconds and try again."
+
+
+@app.post("/api/setup/test")
+async def api_setup_test(body: PicoAddress):
+    if pico.replay_file:
+        raise HTTPException(status_code=409, detail="Replay mode: there is no Pico to test")
+    try:
+        ip = valid_pico_ip(body.ip)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    try:
+        devices = await pico.probe(ip)
+    except (OSError, asyncio.TimeoutError, ProtocolError) as exc:
+        return {"ok": False, "ip": ip, "error": str(exc) or type(exc).__name__, "hint": _probe_hint(exc)}
+    order = ["battery", "tank", "current", "temperature", "barometer", "voltage", "resistive", "inclinometer"]
+    shown = sorted((d for d in devices if d.kind in order), key=lambda d: (order.index(d.kind), d.id))
+    return {"ok": True, "ip": ip, "count": len(shown),
+            "devices": [{"name": d.name.strip(), "kind": d.kind} for d in shown]}
+
+
+@app.post("/api/setup/pico")
+async def api_setup_pico(body: PicoAddress):
+    if pico.replay_file:
+        raise HTTPException(status_code=409, detail="Replay mode: there is no Pico address to set")
+    try:
+        ip = valid_pico_ip(body.ip) if body.ip.strip() else ""
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    settings.pico_ip = ip
+    settings.save()
+    pico.set_ip(ip or ENV_PICO_IP)
+    return {"ok": True, "pico_ip": pico.ip or None, "ip_source": _ip_source()}
+
+
+class ScreenCheck(BaseModel):
+    screen: str
+    ok: bool
+
+
+@app.post("/api/setup/check")
+async def api_setup_check(body: ScreenCheck):
+    try:
+        settings.record_check(body.screen, body.ok)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"ok": True, "checks": settings.checks}
+
+
+@app.post("/api/setup/reread")
+async def api_setup_reread():
+    if not pico.replay_file:
+        pico.set_ip(pico.configured_ip)     # same address: just re-read the devices
+    return {"ok": True}
+
+
+@app.post("/api/setup/complete")
+async def api_setup_complete():
+    settings.complete()
+    return {"ok": True}
+
+
+@app.post("/api/setup/restart")
+async def api_setup_restart():
+    settings.restart()
+    return {"ok": True}
+
+
+@app.websocket("/ws")
+async def websocket_endpoint(ws: WebSocket):
+    await ws.accept()
+    _ws_clients.add(ws)
+    try:
+        await ws.send_json(_payload())
+        while True:
+            await ws.receive_text()
+    except WebSocketDisconnect:
+        pass
+    finally:
+        _ws_clients.discard(ws)
+
+
+if __name__ == "__main__":
+    uvicorn.run("main:app", host="0.0.0.0", port=int(os.getenv("PORT", "8080")),
+                log_level="info")

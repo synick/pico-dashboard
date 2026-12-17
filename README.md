@@ -1,0 +1,287 @@
+# pico-dash
+
+A live web dashboard for the **Simarine Pico** battery monitor. It runs in
+Docker on a Raspberry Pi (or any Linux machine) on the same network as the
+Pico, and shows everything the Pico's own display does in any browser: phone,
+tablet, laptop or a touchscreen kiosk.
+
+![pico-dash home screen](docs/dashboard-home.png)
+
+<p align="center">
+  <img src="docs/dashboard-phone.png" alt="pico-dash on a phone" width="260">
+</p>
+
+![The Pico's 72-hour barograph](docs/dashboard-barograph.png)
+
+## Why
+
+The Simarine mobile app is, frankly, a poor way to keep an eye on your
+batteries. In daily use it constantly drops its connection to the Pico, so
+half the time you open it you're waiting for it to reconnect instead of
+seeing your readings. A dashboard that is simply always there is far more
+useful.
+
+pico-dash does it differently:
+
+- **Always connected.** It listens to the readings the Pico broadcasts on the
+  network several times a second, so there's no fragile connection to keep
+  alive. It only connects to the Pico for about a second to read the device
+  list, and leaves it free for the app otherwise (the Pico serves one app
+  connection at a time).
+- **Any browser.** Every phone, tablet or screen on the network sees the same
+  live dashboard; nothing to install.
+- **History and alarms.** 30 days of history for every reading, the Pico's
+  own 72-hour barograph, and Pico-style alarms with sound.
+- **Runs on a Raspberry Pi.** A Pi draws a few watts, runs pico-dash in Docker,
+  and can drive a small touchscreen as a permanent display.
+
+## Setup
+
+The first time you open pico-dash, it walks you through setup in the browser:
+
+1. **Find your Pico.** pico-dash lists any Pico it hears on the network. If it
+   doesn't hear one, type the address in and press Test. The screen explains
+   where to find it: on the Pico, open **Wi-Fi** in the menu and read
+   **TCP IP**. It also covers the Pico's two Wi-Fi modes (joined to your router,
+   or running its own hotspot) and what to check when nothing answers.
+2. **Check live readings arrive.** It confirms the device list was read and
+   live readings are coming in, and says what to fix if they aren't (usually
+   Docker networking or a firewall).
+3. **Check each screen.** It opens every screen your Pico has sensors for
+   (batteries, tanks, temperatures, current sensors, barograph, user sensors)
+   with a checklist of what to compare against the Pico's own display. If
+   something doesn't match, it tells you whether it's a setting on the Pico
+   (names, capacities and tank types live there) or worth reporting.
+
+<p align="center">
+  <img src="docs/setup-find.png" alt="Setup: find your Pico" width="48%">
+  <img src="docs/setup-check.png" alt="Setup: check each screen against the Pico" width="48%">
+</p>
+
+The choice is saved in the data volume. Run setup again at any time from the
+**System** screen, for example after moving the Pico to another network.
+
+## Run it on a Raspberry Pi
+
+Any Raspberry Pi that runs 64-bit Raspberry Pi OS works (Pi 3B+, 4, 5 or
+Zero 2 W). The image builds for arm64; I haven't run it on an actual Pi yet,
+so reports are welcome.
+
+1. Flash **Raspberry Pi OS Lite (64-bit)** with Raspberry Pi Imager. In its
+   settings, enable SSH and join the **same Wi-Fi network as the Pico**.
+   If the Pico runs its own hotspot (AP mode), join that, or better, switch
+   the Pico to STA mode so it joins your router (see Setup).
+2. Install Docker:
+
+   ```bash
+   curl -fsSL https://get.docker.com | sh
+   sudo usermod -aG docker $USER    # then log out and back in
+   ```
+
+3. Get pico-dash and start it:
+
+   ```bash
+   git clone https://github.com/synick/pico-dashboard.git
+   cd pico-dashboard
+   docker compose up -d --build
+   ```
+
+4. Open `http://<pi-address>:8080` (or `http://raspberrypi.local:8080`) from
+   any browser on the network. Setup starts automatically.
+
+It starts again by itself after a power cut (`restart: unless-stopped`), and
+history, alarm rules and settings live in the `pico-data` Docker volume.
+For a permanent display, see [Kiosk display](#kiosk-display).
+
+Tip: give the Pico a fixed address in your router (a DHCP reservation), so
+pico-dash finds it at the same place every time.
+
+---
+
+## What's replicated
+
+From the Pico manual (v10) and the device itself (firmware as of Dec 2026).
+
+| Pico screen / feature | Replicated | Notes |
+|---|---|---|
+| Battery screen: SoC, V, A, remaining Ah, time to full/empty | Yes | Time-to-go is the Pico's own (to its 20 % reserve); Ah ÷ A only as a fallback |
+| Tanks screen (water / fuel / waste, level %, litres) | Yes | Colour by fluid type, like the Pico |
+| Temperature sensors screen | Yes | |
+| Current sensors screen (up to 12 shunts, consumers −, generators +) | Yes | Watts use the battery voltage |
+| Barograph with selectable interval | Yes | 3 / 6 / 12 / 24 / 48 / 72 h, read from the Pico's own 72 h history |
+| Inclinometer (pitch / roll) | Yes | Screen appears only if an SDI01 is configured; untested: no inclinometer was available |
+| User sensors (voltage and resistive inputs) | Yes | Shows "not connected" for open inputs |
+| Alarms: low/high limit, delay, Hide / Snooze 5·30 min / Dismiss, sound | Yes | Rules live in pico-dash: the Pico's alarm settings can't be read over the network |
+| History graphs | Yes | Barograph from the Pico; everything else recorded by pico-dash (SQLite) |
+| Pico system info (supply voltage, clock) | Yes | System screen, with raw diagnostics |
+| Settings menus (add devices, calibration, Wi-Fi, lock, brightness) | No | No known protocol for writing settings; use the Pico or the app |
+| Remote mode (via Simarine cloud) | No | Local network only |
+
+## How the Pico talks
+
+The format comes from the [spymarine](https://github.com/christopher-strack/spymarine)
+reverse-engineering work (MIT) and was checked against a real Pico: every
+frame's CRC verifies and the readings agree with each other.
+
+- **UDP 43210, broadcast**: the Pico pushes a *sensor state* message (type
+  `0xB0`, ~10/s) to the whole subnet, with or without a client connected.
+- **TCP 5001, request/reply**: *device count* (`0x02`) and *device info*
+  (`0x41`) tell you what each device is (battery, tank, shunt …), its name,
+  capacity, fluid or chemistry. The Pico serves **one TCP client at a time**,
+  so pico-dash connects for about a second, then disconnects and leaves
+  the Simarine app free.
+- **Frame**: `00 00 00 00 00 FF | type | 4 bytes | length (BE) | FF | payload | CRC-16`
+  (poly 0x1189, init 0, MSB-first, over `frame[1:-3]`).
+- **Payload**: records `[id][type]…`. Type 1 = 4-byte value, type 3 = 4-byte
+  value at +7, type 4 = string. Each 4-byte value is read as two signed 16-bit
+  halves (`first`, `second`) or one 32-bit number.
+- **Slots**: each device owns a run of consecutive sensor slots in the
+  `0xB0` message, in device-id order (battery 5, shunt 2, barometer 2,
+  Pico-internal 6, most others 1).
+
+| Reading | Where | Scale | Status |
+|---|---|---|---|
+| Battery SoC | slot 0 `first` | ÷ 160 → % | verified (Ah ÷ capacity agrees) |
+| Battery remaining | slot 0 `second` | ÷ 100 → Ah | verified |
+| Battery current | slot 1 `second` | ÷ 100 → A | verified |
+| Battery voltage | slot 2 `second` | ÷ 1000 → V | verified |
+| Battery config | device info prop 14 / prop 16 | TTG SOC MIN ×10 (200 = 20 %) / DISPLAY TYPE (1 simple, 2 detailed) | verified by changing the setting |
+| Battery time-to-go | slot 4 signed 32-bit | seconds, − = discharging; `7FFFFFFF` = none | verified: runs to the TTG SOC MIN reserve (20 %), on ~20–30 s averaged current |
+| Tank level / volume | slot 0 `first` / `second` | ÷ 10 → % / L | verified (L ÷ capacity agrees) |
+| Temperature | slot 0 `second` | ÷ 10 → °C | verified |
+| Shunt current | slot 0 `second` | ÷ 100 → A | verified |
+| Shunt Coulomb counter | slot 1 signed 32-bit | mAh ÷ 1000 → Ah, same sign as the current | verified: tracks ∫I dt (1 count = 3.6 A·s); the Pico's per-sensor net total since reset (manual 7.9.2) |
+| Barometer | slot 0 32-bit | ÷ 100 → mbar | plausible (991 mbar) |
+| Barometer trend | slot 1 signed 32-bit | Pa/h ÷ 100 → mbar/h | verified: the least-squares slope of the Pico's last-hour barograph (scale 1.008, within 2.4 Pa/h); the trend on the Pico's barograph screen (manual 8.3.1) |
+| Voltage input | slot 0 `second` | ÷ 1000 → V | verified (SC303 = battery V) |
+| Resistive input | slot 0 `second` | Ω, −1 = open | verified |
+| Inclinometer | slot 0 `second` | ÷ 10 → ° | from spymarine, untested |
+| Pico supply | internal slot 0 `second` | ÷ 1000 → V | verified |
+| Pico clock | system slot 0 32-bit | Unix seconds (UTC) | verified |
+
+**Barograph history (`0xC1`, ~1/s, decoded):** the Pico broadcasts its own
+72-hour barograph. Payload: `00 0B | timestamp | FF | timestamp | FF | n | FF`
+then `n` records of `[uint16][uint16][FF]`, 450 samples, newest first. The
+timestamp is the newest sample's time on the Pico's clock. Samples 0–35 are
+5-minute samples (3 h); 36–449 are 10-minute samples (69 h), each the floor of
+the mean of two 5-minute samples, recomputed every broadcast. `value + 80000`
+= pascals. Checked against live barometer readings and across snapshots 5, 15
+and 20 minutes apart. A Pico's clock can drift (the test unit ran about a minute fast), so
+sample times are corrected using the clock it broadcasts.
+
+**Still unknown** (shown raw on the System screen so they can be decoded):
+battery slot 3 (always `7FFFFFFF` = not available while discharging, with
+DISPLAY TYPE either Simple or Detailed, so probably a charging-only value),
+and Pico-internal slots 1–5. The firmware image would answer these quickly.
+
+The system device (type 10) holds the Pico's Wi-Fi name and password; it is
+never exposed by the API.
+
+---
+
+## Screens
+
+Home · Batteries · Tanks · Temperatures · Current sensors · Barograph ·
+Inclinometer · User sensors · Alarms · System. Tap the tabs or swipe left and
+right (the Pico's up/down buttons). Screens can be linked directly, e.g.
+`/#baro`, and the barograph range too: `/?baro=72#baro`.
+
+## Run it
+
+### Docker on any Linux machine
+
+```bash
+cp .env.example .env        # optional: setup in the browser covers PICO_IP
+docker compose up -d --build
+```
+
+Open `http://<host>:8080` and follow the setup. History, alarm rules and
+settings are kept in the `pico-data` volume.
+
+`network_mode: host` is required. The Pico broadcasts its readings, and
+broadcasts don't cross Docker's bridge network. Docker Desktop on Mac or
+Windows can't see the real LAN even with host networking, so there use
+replay mode or run it natively.
+
+### Natively (development)
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt -r requirements-dev.txt
+cp .env.example .env
+python main.py              # http://localhost:8080
+```
+
+Without a Pico, replay the saved capture:
+
+```bash
+PICO_REPLAY_FILE=tests/fixtures/pico_capture.json DATA_DIR=data-replay python main.py
+```
+
+### Find the Pico and see what it has
+
+```bash
+python tools/discover_pico.py            # waits for the Pico's broadcast
+python tools/discover_pico.py --raw      # include undecoded slots
+```
+
+### Tests
+
+```bash
+python -m pytest -q
+```
+
+The tests decode `tests/fixtures/pico_capture.json`, a real Pico capture with
+the Wi-Fi name and password, the Pico's serial number, the sensors' serial
+numbers and the Pico's network addresses removed (CRCs recomputed).
+
+**Don't commit a fresh capture without scrubbing it the same way.** A raw
+capture contains your Pico's Wi-Fi password in plain text, and the default
+password is derived from the serial number. Fresh captures belong in
+`captures/` (or any `*.capture.json` / `*.pcap` file), which `.gitignore`
+keeps out of the repository.
+
+## Configuration (`.env`)
+
+| Variable | Default | |
+|---|---|---|
+| `PICO_IP` | empty | Pico address; empty = first Pico heard. An address chosen in setup takes precedence |
+| `PICO_UDP_PORT` / `PICO_TCP_PORT` | 43210 / 5001 | |
+| `PICO_REPLAY_FILE` | | Replay a capture instead of the network |
+| `DATA_DIR` | `./data` (`/data` in Docker) | `history.db`, `alarms.json`, `settings.json` |
+| `HISTORY_INTERVAL_S` / `HISTORY_DAYS` | 60 / 30 | Averaged sample interval, retention |
+| `WS_PUSH_INTERVAL` | 1.0 | Seconds between screen updates |
+| `PORT` | 8080 | |
+
+Default alarms (Pico unreachable, battery SoC < 20 %, battery < 12.0 V,
+fresh water < 15 %, waste > 85 %) are written to `alarms.json` the first time
+the device list is read. Change them on the Alarms screen.
+
+## Kiosk display
+
+Point Chromium at the dashboard in kiosk mode, for example:
+
+```
+chromium-browser --kiosk --noerrdialogs --disable-infobars \
+  --autoplay-policy=no-user-gesture-required http://localhost:8080
+```
+
+`--autoplay-policy` lets alarm beeps play without a first tap on the screen.
+
+## Layout
+
+```
+main.py                     FastAPI app: routes, WebSocket, 1 s tick loop
+backend/simarine/protocol.py  framing, CRC, property records, requests
+backend/simarine/devices.py   device model, slot layout, reading decode
+backend/simarine/client.py    UDP listener, TCP discovery, replay, snapshot
+backend/simarine/barograph.py the Pico's 72 h barograph history (0xC1)
+backend/metrics.py          flattened readings for history and alarms
+backend/history.py          SQLite history with bucketed queries
+backend/alarms.py           Pico-style alarm rules and state
+backend/settings.py         first-run setup: chosen Pico, screen checks
+frontend/templates/dashboard.html  the whole UI, no build step, no CDN
+tools/discover_pico.py      command-line discovery and decode
+tests/                      protocol, devices, alarms, history, setup, API
+docs/                       screenshots
+```

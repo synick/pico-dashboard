@@ -1,0 +1,128 @@
+"""End-to-end through FastAPI, with the client replaying the capture."""
+
+import importlib
+import time
+
+import pytest
+from fastapi.testclient import TestClient
+
+
+@pytest.fixture(scope="module")
+def client(tmp_path_factory):
+    import os
+    from conftest import FIXTURE
+
+    os.environ["PICO_REPLAY_FILE"] = str(FIXTURE)
+    os.environ["DATA_DIR"] = str(tmp_path_factory.mktemp("data"))
+    import main
+    importlib.reload(main)
+    with TestClient(main.app) as c:
+        deadline = time.time() + 10
+        while time.time() < deadline and not c.get("/api/stats").json().get("batteries"):
+            time.sleep(0.2)
+        yield c
+
+
+def test_health(client):
+    body = client.get("/api/health").json()
+    assert body == {"ok": True, "online": True, "mode": "replay"}
+
+
+def test_stats_has_every_screen(client):
+    s = client.get("/api/stats").json()
+    assert s["online"]
+    assert s["batteries"][0]["name"] == "Main"
+    assert s["tanks"][0]["fluid"] == "fresh_water"
+    assert s["temperatures"][0]["name"] == "Cabin"
+    assert s["barometers"][0]["pressure_mbar"] > 900
+    assert {c["name"] for c in s["currents"]} >= {"Fridge", "Solar Input", "Main Power"}
+    assert all("power_w" in c for c in s["currents"])
+    assert 11 < s["pico"]["supply_v"] < 15
+    assert isinstance(s["alarms"], list)
+
+
+def test_wifi_settings_never_leave_the_backend(client):
+    for path in ("/api/stats", "/api/devices", "/api/metrics"):
+        text = client.get(path).text
+        assert "PicoX" not in text and "picoX" not in text, path
+        assert "192.0.2." not in text and "192.168." not in text, path
+
+
+def test_default_alarm_rules_and_editing(client):
+    rules = client.get("/api/alarms").json()["rules"]
+    assert any(r["metric"].endswith(".soc_pct") for r in rules)
+    rules.append({"id": "cabin-hot", "metric": "temperature.30.temp_c",
+                  "condition": "above", "value": 1, "delay_s": 0})
+    assert client.put("/api/alarms", json={"rules": rules}).status_code == 200
+    bad = client.put("/api/alarms", json={"rules": [{"id": "x", "metric": "m",
+                                                     "condition": "sideways", "value": 1}]})
+    assert bad.status_code == 400
+
+    deadline = time.time() + 5
+    active = []
+    while time.time() < deadline and not active:
+        active = [a for a in client.get("/api/stats").json()["alarms"] if a["id"] == "cabin-hot"]
+        time.sleep(0.3)
+    assert active, "cabin-hot should fire: cabin is above 1 °C"
+    client.post("/api/alarms/cabin-hot/dismiss")
+    time.sleep(1.2)
+    assert not [a for a in client.get("/api/stats").json()["alarms"] if a["id"] == "cabin-hot"]
+
+
+def test_barograph_history_comes_from_the_pico(client):
+    deadline = time.time() + 10
+    while time.time() < deadline and not client.get("/api/stats").json().get("barograph"):
+        time.sleep(0.2)
+    assert client.get("/api/stats").json()["barograph"]["samples"] == 450
+    body = client.get("/api/history", params={"key": "barometer.5.pressure_mbar",
+                                              "hours": 72, "points": 500}).json()
+    assert body["source"] == "pico"
+    pts = body["points"]
+    assert (pts[-1][0] - pts[0][0]) / 3600 > 71
+    assert all(950 < v < 1050 for _, v in pts)
+    three_h = client.get("/api/history", params={"key": "barometer.5.pressure_mbar", "hours": 3}).json()
+    assert 30 <= len(three_h["points"]) <= 37      # the 5-minute samples
+    other = client.get("/api/history", params={"key": "battery.28.soc_pct", "hours": 1}).json()
+    assert other["source"] == "local"
+
+
+def test_websocket_pushes_snapshot(client):
+    with client.websocket_connect("/ws") as ws:
+        assert ws.receive_json()["batteries"]
+
+
+def test_dashboard_served(client):
+    r = client.get("/")
+    assert r.status_code == 200 and "<html" in r.text
+
+
+def test_no_wan_switching(client):
+    assert client.get("/api/network/status").status_code == 404
+    assert client.post("/api/network/priority", json={"priority": ["lte"]}).status_code in (404, 405)
+    assert "/api/network" not in client.get("/").text
+
+
+def test_setup_flow_in_replay_mode(client):
+    s = client.get("/api/setup").json()
+    assert s["complete"] is False and s["mode"] == "replay" and s["ip_source"] == "replay"
+    assert "batteries" in s["screens"]
+    # Replay has no Pico to find or test.
+    assert client.post("/api/setup/test", json={"ip": "192.168.1.50"}).status_code == 409
+    assert client.post("/api/setup/pico", json={"ip": "192.168.1.50"}).status_code == 409
+    # Screen checks are recorded and survive in settings.json.
+    assert client.post("/api/setup/check", json={"screen": "batteries", "ok": True}).status_code == 200
+    assert client.post("/api/setup/check", json={"screen": "tanks", "ok": False}).status_code == 200
+    assert client.post("/api/setup/check", json={"screen": "../etc", "ok": True}).status_code == 400
+    checks = client.get("/api/setup").json()["checks"]
+    assert checks["batteries"]["ok"] is True and checks["tanks"]["ok"] is False
+    assert client.post("/api/setup/reread").json() == {"ok": True}
+    assert client.post("/api/setup/complete").status_code == 200
+    assert client.get("/api/setup").json()["complete"] is True
+    assert client.post("/api/setup/restart").status_code == 200
+    s = client.get("/api/setup").json()
+    assert s["complete"] is False and s["checks"] == {}
+
+
+def test_page_has_setup_wizard(client):
+    page = client.get("/").text
+    assert 'id="setup"' in page and "setupInit()" in page and "How do I find my Pico" in page
