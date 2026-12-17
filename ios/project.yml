@@ -32,6 +32,12 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.synick.picodash
         CODE_SIGN_ENTITLEMENTS: PicoDash/PicoDash.entitlements
+        # Phones: the CarPlay entitlement only signs once Apple has granted it
+        # to your team (a free Personal Team never gets it). Build with
+        # CARPLAY_ENTITLEMENTS=PicoDash/PicoDash.entitlements once it has been.
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]": $(CARPLAY_ENTITLEMENTS)
+        CARPLAY_ENTITLEMENTS: ""
+        CODE_SIGN_STYLE: Automatic
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: NO
         INFOPLIST_FILE: PicoDash/Info.plist
