@@ -9,6 +9,8 @@ struct Snapshot: Decodable, Sendable {
     var temperatures: [Temperature] = []
     var currents: [Current] = []
     var barometers: [Barometer] = []
+    /// Current sensors worth showing: the ones someone gave a name.
+    var namedCurrents: [Current] { currents.filter(\.named) }
 
     enum CodingKeys: String, CodingKey { case online, batteries, tanks, temperatures, currents, barometers }
 
@@ -62,6 +64,8 @@ struct Current: Decodable, Sendable, Identifiable {
     let current_a: Double?
     let power_w: Double?
     var id: String { key }
+    /// Ports nobody named keep the Pico's default "SCQ25T [1234] 2": unused.
+    var named: Bool { name.range(of: #"^\s*S[CT][A-Z0-9]*\s*\["#, options: .regularExpression) == nil }
 }
 
 struct Barometer: Decodable, Sendable, Identifiable {

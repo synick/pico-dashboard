@@ -39,9 +39,9 @@ struct ContentView: View {
                         }
                     }
                 }
-                if !store.snapshot.currents.isEmpty {
+                if !store.snapshot.namedCurrents.isEmpty {
                     Section("Power") {
-                        ForEach(store.snapshot.currents) { c in
+                        ForEach(store.snapshot.namedCurrents) { c in
                             row(c.name, "\(Fmt.signed(c.current_a, 1)) A · \(Fmt.signed(c.power_w, 0)) W")
                         }
                     }

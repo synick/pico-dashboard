@@ -65,7 +65,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         if s.tanks.isEmpty && status == .live { t.append(CPInformationItem(title: "No tanks", detail: "set up on the Pico")) }
         tanks.items = Array(t.prefix(CPInformationTemplate.maximumItems))
 
-        let shunts = s.currents.map {
+        let shunts = s.namedCurrents.map {
             CPListItem(text: $0.name, detailText: "\(Fmt.signed($0.current_a, 1)) A · \(Fmt.signed($0.power_w, 0)) W")
         }
         let weather = s.temperatures.map { CPListItem(text: $0.name, detailText: Fmt.num($0.temp_c, 1) + " °C") }
