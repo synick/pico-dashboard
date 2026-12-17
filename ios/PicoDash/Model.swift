@@ -113,7 +113,8 @@ enum Fmt {
     }
     static func trend(_ b: Barometer) -> String {
         guard let t = b.trend_mbar_h else { return "" }
-        if abs(t) < 0.3 { return "steady" }
+        // Same cut-off as the dashboard: under 1 mbar in 3 hours is steady.
+        if abs(t) < 1.0 / 3 { return "steady" }
         return t > 0 ? "rising \(num(t, 1)) mbar/h" : "falling \(num(-t, 1)) mbar/h"
     }
 }
