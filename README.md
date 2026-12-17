@@ -120,8 +120,6 @@ sensor, with the Pico on a router's network.
 **Untested** (should work, but no hardware here to prove it)
 
 - Inclinometer (SDI01) screen: decoded from spymarine only.
-- Charging: time-to-full and the charging-side values. The battery has only
-  been watched discharging.
 - More than one battery, fuel / waste / other tank types, more than one
   temperature sensor, other modules than SCQ25T and SC303.
 - The Pico in hotspot (AP) mode, other Pico firmware versions.
@@ -147,7 +145,7 @@ sensor, with the Pico on a router's network.
 - **Several Picos at once.** One dashboard follows one Pico.
 - **Logins.** There is no authentication: anyone who can reach the dashboard
   can see it and edit the alarm rules. Keep it on a private network.
-- **Still undecoded:** battery slot 3 (probably a charging value) and
+- **Still undecoded:** battery slot 3 (not available in any state seen so far) and
   Pico-internal slot 5. They are shown raw on the System screen.
 
 ## What's replicated
@@ -198,7 +196,8 @@ frame's CRC verifies and the readings agree with each other.
 | Battery current | slot 1 `second` | ÷ 100 → A | verified |
 | Battery voltage | slot 2 `second` | ÷ 1000 → V | verified |
 | Battery config | device info prop 14 / prop 16 | TTG SOC MIN ×10 (200 = 20 %) / DISPLAY TYPE (1 simple, 2 detailed) | verified by changing the setting |
-| Battery time-to-go | slot 4 signed 32-bit | seconds, − = discharging; `7FFFFFFF` = none | verified: runs to the TTG SOC MIN reserve (20 %), on ~20–30 s averaged current |
+| Battery links and ratings | device info props 4, 5, 6 / 7, 8, 10 | VOLTMETER device id; C/20 ×100 Ah; C/10 / C/5 (−1000 = Not Set); TYPE (6 = LiFePO4); TEMPERATURE SENSOR device id | seen: point at the battery's SC303 voltage input and its only temperature sensor, and match its 198 Ah rating |
+| Battery time-to-go | slot 4 signed 32-bit | seconds, − = discharging; `7FFFFFFF` = none | verified: runs to the TTG SOC MIN reserve (20 %), on ~20–30 s averaged current; positive = time to full while charging (seen at +8.5 A) |
 | Tank level / volume | slot 0 `first` / `second` | ÷ 10 → % / L | verified (L ÷ capacity agrees) |
 | Temperature | slot 0 `second` | ÷ 10 → °C | verified |
 | Shunt current | slot 0 `second` | ÷ 100 → A | verified |
@@ -224,8 +223,10 @@ and 20 minutes apart. A Pico's clock can drift (the test unit ran about a minute
 sample times are corrected using the clock it broadcasts.
 
 **Still unknown** (shown raw on the System screen so they can be decoded):
-battery slot 3 (always `7FFFFFFF` = not available while discharging, with
-DISPLAY TYPE either Simple or Detailed, so probably a charging-only value),
+battery slot 3 (always `7FFFFFFF` = not available: while charging and
+discharging, with DISPLAY TYPE Simple or Detailed, and with a temperature
+sensor assigned, so it isn't battery temperature; C/10 and C/5 are the only
+battery settings left unset here),
 and Pico-internal slot 5 (always −1002, the same value as device 2, a type-4
 "Sensor 1"). Pico-internal slots 1–3 are never broadcast. The firmware image
 would answer these quickly.
