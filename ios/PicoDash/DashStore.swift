@@ -11,7 +11,9 @@ final class DashStore {
     enum Status: Equatable { case idle, connecting, live, failed(String) }
 
     var snapshot = Snapshot()
-    var status: Status = .idle
+    var status: Status = .idle {
+        didSet { if status != oldValue { listeners.values.forEach { $0(snapshot) } } }
+    }
     var lastUpdate: Date?
     /// Where pico-dash runs, e.g. http://raspberrypi.local:8080
     var server: String {

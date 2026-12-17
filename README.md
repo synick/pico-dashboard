@@ -126,8 +126,9 @@ sensor, with the Pico on a router's network.
 - The Pico in hotspot (AP) mode, other Pico firmware versions.
 - An actual Raspberry Pi. The image builds and runs on arm64 (tested on a
   Mac), the same architecture as a Pi 4 or 5 on 64-bit Raspberry Pi OS.
-- The iPhone app in `ios/`: it builds, but its CarPlay screens haven't been
-  tried in the CarPlay window, and a real car needs Apple's CarPlay
+- The iPhone app's CarPlay screens on a real screen. Tests check what each
+  CarPlay tab shows (`ios/PicoDashTests`), but they haven't been seen in
+  Apple's CarPlay Simulator or a car, and a real car needs Apple's CarPlay
   driving-task entitlement.
 
 **Not supported**
@@ -355,7 +356,9 @@ open PicoDash.xcodeproj
 
 Choose your team under Signing & Capabilities, then run it on your iPhone.
 To see the CarPlay screens without a car, run it in the iOS Simulator and
-choose I/O > External Displays > CarPlay.
+choose I/O > External Displays > CarPlay. The tests (Product > Test in Xcode)
+check what each CarPlay tab shows in the normal, offline and not-connected
+cases, and that it stays within CarPlay's limits.
 
 **In a real car**, CarPlay only shows apps that Apple has granted the CarPlay
 *driving task* entitlement (`com.apple.developer.carplay-driving-task`, in

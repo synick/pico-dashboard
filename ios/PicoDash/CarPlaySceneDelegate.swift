@@ -9,9 +9,9 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     private var interfaceController: CPInterfaceController?
     private var observer: UUID?
 
-    private let battery = CPInformationTemplate(title: "Battery", layout: .twoColumn, items: [], actions: [])
-    private let tanks = CPInformationTemplate(title: "Tanks", layout: .leading, items: [], actions: [])
-    private let power = CPListTemplate(title: "Power", sections: [])
+    let battery = CPInformationTemplate(title: "Battery", layout: .twoColumn, items: [], actions: [])
+    let tanks = CPInformationTemplate(title: "Tanks", layout: .leading, items: [], actions: [])
+    let power = CPListTemplate(title: "Power", sections: [])
 
     func templateApplicationScene(_ scene: CPTemplateApplicationScene,
                                   didConnect interfaceController: CPInterfaceController) {
@@ -24,7 +24,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         let tabs = CPTabBarTemplate(templates: [battery, tanks, power])
         interfaceController.setRootTemplate(tabs, animated: false, completion: nil)
         DashStore.shared.start()
-        observer = DashStore.shared.observe { [weak self] snap in self?.update(snap) }
+        observer = DashStore.shared.observe { [weak self] snap in self?.update(snap, status: DashStore.shared.status) }
     }
 
     func templateApplicationScene(_ scene: CPTemplateApplicationScene,
@@ -34,11 +34,17 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         self.interfaceController = nil
     }
 
-    private func update(_ s: Snapshot) {
-        let status = DashStore.shared.status
-        let offline: [CPInformationItem] = status == .live
-            ? (s.online ? [] : [CPInformationItem(title: "Pico", detail: "offline: last known values")])
-            : [CPInformationItem(title: "Not connected", detail: "Open Pico Dash on your phone")]
+    /// Fills the three tabs. Called on every new reading and status change.
+    func update(_ s: Snapshot, status: DashStore.Status) {
+        let offline: [CPInformationItem]
+        switch status {
+        case .live:
+            offline = s.online ? [] : [CPInformationItem(title: "Pico", detail: "offline: last known values")]
+        case .connecting:
+            offline = [CPInformationItem(title: "Connecting", detail: "to your dashboard…")]
+        case .idle, .failed:
+            offline = [CPInformationItem(title: "Not connected", detail: "Open Pico Dash on your phone")]
+        }
 
         // Battery: the first battery in full, any others as one line each.
         var b: [CPInformationItem] = offline
@@ -69,7 +75,10 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             CPListItem(text: $0.name, detailText: "\(Fmt.signed($0.current_a, 1)) A · \(Fmt.signed($0.power_w, 0)) W")
         }
         let weather = s.temperatures.map { CPListItem(text: $0.name, detailText: Fmt.num($0.temp_c, 1) + " °C") }
-            + s.barometers.map { CPListItem(text: "Air pressure", detailText: "\(Fmt.num($0.pressure_mbar, 0)) mbar, \(Fmt.trend($0))") }
+            + s.barometers.map { b in
+                let trend = Fmt.trend(b)
+                return CPListItem(text: "Air pressure", detailText: Fmt.num(b.pressure_mbar, 0) + " mbar" + (trend.isEmpty ? "" : ", " + trend))
+            }
         var sections: [CPListSection] = []
         if !shunts.isEmpty { sections.append(CPListSection(items: shunts, header: "Current sensors", sectionIndexTitle: nil)) }
         if !weather.isEmpty { sections.append(CPListSection(items: weather, header: "Temperature and weather", sectionIndexTitle: nil)) }
@@ -77,7 +86,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     }
 }
 
-private extension CPInformationTemplate {
+extension CPInformationTemplate {
     /// CarPlay shows at most this many items on an information template.
     static let maximumItems = 10
 }
