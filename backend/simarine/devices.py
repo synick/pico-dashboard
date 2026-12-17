@@ -230,7 +230,7 @@ def decode_device(dev: Device, state: dict[int, Value]) -> dict[str, Any]:
         r["volume_l"] = s0.second / 10
     elif dev.kind == "temperature" and s0:               # verified
         r["temp_c"] = s0.second / 10
-    elif dev.kind == "barometer" and s0:                 # plausible (991 mbar)
+    elif dev.kind == "barometer" and s0:                 # verified vs Pico screen
         r["pressure_mbar"] = s0.number / 100
         # Slot 1: the Pico's pressure trend (manual 8.3.1, shown in mbar/h on
         # its barograph screen), signed, in Pa/h = 0.01 mbar/h. Verified

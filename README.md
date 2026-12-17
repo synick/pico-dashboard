@@ -137,9 +137,6 @@ sensor, with the Pico on a router's network.
 - **The Pico's own alarm settings.** They can't be read over the network, so
   the dashboard has its own alarm rules (Alarms screen) and the Pico's alarms
   are not mirrored.
-- **Sea-level pressure.** The barometer is shown as the Pico broadcasts it.
-  Whether that is the sea-level-corrected value on the Pico's screen hasn't
-  been checked.
 - **Simarine cloud / remote mode.** Local network only. To see it away from
   the network, use your own VPN.
 - **Several Picos at once.** One dashboard follows one Pico.
@@ -202,8 +199,8 @@ frame's CRC verifies and the readings agree with each other.
 | Temperature | slot 0 `second` | ÷ 10 → °C | verified |
 | Shunt current | slot 0 `second` | ÷ 100 → A | verified |
 | Shunt Coulomb counter | slot 1 signed 32-bit | mAh ÷ 1000 → Ah, same sign as the current | verified: tracks ∫I dt (1 count = 3.6 A·s); the Pico's per-sensor net total since reset (manual 7.9.2) |
-| Barometer | slot 0 32-bit | ÷ 100 → mbar | plausible (991 mbar) |
-| Barometer trend | slot 1 signed 32-bit | Pa/h ÷ 100 → mbar/h | verified: the least-squares slope of the Pico's last-hour barograph (scale 1.008, within 2.4 Pa/h); the trend on the Pico's barograph screen (manual 8.3.1) |
+| Barometer | slot 0 32-bit | ÷ 100 → mbar | verified: the Pico's barograph screen showed the same 995.4 mbar it broadcast |
+| Barometer trend | slot 1 signed 32-bit | Pa/h ÷ 100 → mbar/h | verified: the least-squares slope of the Pico's last-hour barograph (scale 1.008, within 2.4 Pa/h); the trend on the Pico's barograph screen (manual 8.3.1), which showed 0.8 mbar/h with one arrow while broadcasting 0.75 |
 | Voltage input | slot 0 `second` | ÷ 1000 → V | verified (SC303 = battery V) |
 | Resistive input | slot 0 `second` | Ω, −1 = open | verified |
 | Inclinometer | slot 0 `second` | ÷ 10 → ° | from spymarine, untested |
