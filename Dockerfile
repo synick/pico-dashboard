@@ -27,6 +27,10 @@ USER pico
 VOLUME ["/data"]
 
 EXPOSE 8080
+# Set by deploy/update.sh (git commit and date); shown on the System screen.
+ARG APP_VERSION=dev
+ENV APP_VERSION=${APP_VERSION}
+
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD python -c "import os,urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\",\"8080\")}/api/health', timeout=4)"
 

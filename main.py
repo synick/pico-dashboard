@@ -17,6 +17,7 @@ Endpoints:
   POST /api/setup/pico            {ip}: use this Pico ("" = first one heard)
   POST /api/setup/check           {screen, ok}: a screen matched the Pico (or not)
   POST /api/setup/reread          re-read the device list (after renaming on the Pico)
+  POST /api/pico/reconnect        retry the Pico now and say how it went
   POST /api/setup/complete | /restart
   WS   /ws                        pushes the snapshot every WS_PUSH_INTERVAL
 """
@@ -53,6 +54,7 @@ log = logging.getLogger("pico-dash")
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = Path(os.getenv("DATA_DIR", BASE_DIR / "data"))
 WS_PUSH_INTERVAL = float(os.getenv("WS_PUSH_INTERVAL", "1.0"))
+APP_VERSION = os.getenv("APP_VERSION", "dev")
 
 pico = PicoClient(
     ip=os.getenv("PICO_IP", ""),
@@ -89,6 +91,7 @@ async def _tick_loop() -> None:
                 history.add(metrics)
             await history.maybe_flush()
             snap["alarms"] = alarms.active(metrics)
+            snap["version"] = APP_VERSION
             _latest = snap
         except Exception:  # keep the loop alive whatever one tick does
             log.exception("tick failed")
@@ -139,7 +142,8 @@ async def index():
 
 @app.get("/api/health")
 async def api_health():
-    return {"ok": True, "online": pico.online, "mode": "replay" if pico.replay_file else "live"}
+    return {"ok": True, "online": pico.online, "mode": "replay" if pico.replay_file else "live",
+            "version": APP_VERSION}
 
 
 @app.get("/api/stats")
@@ -313,6 +317,22 @@ async def api_setup_reread():
     if not pico.replay_file:
         pico.set_ip(pico.configured_ip)     # same address: just re-read the devices
     return {"ok": True}
+
+
+@app.post("/api/pico/reconnect")
+async def api_pico_reconnect():
+    if pico.replay_file:
+        return {"ok": True, "message": "Replay mode: there is no Pico to reconnect to."}
+    r = await pico.reconnect()
+    if r["ok"]:
+        return {"ok": True, "message": f"Connected to the Pico at {r['ip']}: {r['devices']} devices read."}
+    if r["ip"] is None:
+        return {"ok": False, "message": "No Pico heard on this network. Check that it's switched on "
+                                        "and its Wi-Fi is on, and that this device is on the same Wi-Fi."}
+    heard = any(h["ip"] == r["ip"] for h in pico.heard_picos())
+    exc = r.get("exception") or OSError(r["error"])
+    return {"ok": False, "message": f"The Pico at {r['ip']} didn't answer ({r['error']}). "
+                                    + _probe_hint(exc, heard) + " It keeps retrying by itself."}
 
 
 @app.post("/api/setup/complete")

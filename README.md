@@ -97,6 +97,9 @@ For a permanent display, see [Kiosk display](#kiosk-display).
 Tip: give the Pico a fixed address in your router (a DHCP reservation), so
 pico-dash finds it at the same place every time.
 
+To keep it up to date by itself, run `bash deploy/install-auto-update.sh`
+once in the `pico-dashboard` folder (see [Updating](#updating)).
+
 ---
 
 ## What works, and what doesn't
@@ -257,7 +260,51 @@ settings are kept in the `pico-data` volume.
 `network_mode: host` is required. The Pico broadcasts its readings, and
 broadcasts don't cross Docker's bridge network. Docker Desktop on Mac or
 Windows can't see the real LAN even with host networking, so there use
-replay mode or run it natively.
+replay mode, run it natively, or on Windows 11 use WSL2 as below.
+
+### Docker on Windows 11 (WSL2)
+
+Docker Engine inside Ubuntu on WSL2, with WSL's *mirrored* networking so
+the container shares the PC's network address and hears the Pico. No Docker
+Desktop. Needs Windows 11 22H2 or later.
+
+1. In an **administrator** PowerShell, in a copy of this repo:
+
+   ```powershell
+   Set-ExecutionPolicy -Scope Process Bypass
+   .\deploy\windows\setup-windows.ps1
+   ```
+
+   It installs WSL and Ubuntu, turns on mirrored networking, opens UDP 43210
+   and TCP 8080 to the local network only (in Windows Firewall and the
+   Hyper-V firewall that guards WSL), and adds a task that starts Ubuntu at
+   boot and keeps it running. If it installed WSL, reboot and run it again.
+2. Open **Ubuntu** from the Start menu, create its user, then:
+
+   ```bash
+   git clone https://github.com/synick/pico-dashboard.git ~/pico-dashboard
+   bash ~/pico-dashboard/deploy/windows/setup-wsl.sh
+   ```
+
+   The first run turns on systemd and asks you to run `wsl --shutdown` in
+   PowerShell; run it again to install Docker, check the Pico's broadcasts
+   reach WSL, and start the dashboard.
+3. Open `http://<PC's address>:8080`. Reboot once, without logging in, to
+   check it comes back by itself.
+
+### Updating
+
+In the folder you cloned (a `git clone`, not a downloaded zip):
+
+```bash
+bash deploy/update.sh                # pull, rebuild and restart if there's anything new
+bash deploy/install-auto-update.sh   # or: do that every day around 04:00
+```
+
+Your `.env`, history, alarm rules and settings are kept. `update.sh` won't
+update over changes you made to the code, and waits for the new version to
+answer before it says it's done. The System screen shows the version that's
+running. The daily update's log: `journalctl -u pico-dash-update`.
 
 ### Natively (development)
 
@@ -380,6 +427,9 @@ backend/alarms.py           Pico-style alarm rules and state
 backend/settings.py         first-run setup: chosen Pico, screen checks
 frontend/templates/dashboard.html  the whole UI, no build step, no CDN
 tools/discover_pico.py      command-line discovery and decode
+deploy/update.sh            pull from GitHub, rebuild and restart
+deploy/install-auto-update.sh  daily update timer (systemd)
+deploy/windows/             Windows 11 setup: WSL2 + Docker Engine
 tests/                      protocol, devices, alarms, history, setup, API
 docs/                       screenshots
 ios/                        iPhone and CarPlay app (SwiftUI; XcodeGen project.yml)

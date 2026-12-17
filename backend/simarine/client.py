@@ -32,6 +32,7 @@ log = logging.getLogger(__name__)
 OFFLINE_AFTER_S = 15.0
 STALL_POKE_S = 20.0
 REDISCOVER_S = 600.0
+RECONNECT_WAIT_S = 20.0
 
 
 class PicoClient:
@@ -59,6 +60,8 @@ class PicoClient:
 
         self._ip_known = asyncio.Event()
         self._rediscover = asyncio.Event()
+        self._attempt_waiters: list[asyncio.Event] = []   # reconnect() callers
+        self._last_exc: Exception | None = None            # why the last read failed
         self._transport: asyncio.DatagramTransport | None = None
         self._tasks: list[asyncio.Task] = []
         if self.ip:
@@ -246,6 +249,7 @@ class PicoClient:
                 self._install_devices(devices)
                 self.last_error = ""
                 backoff = 5.0
+                self._attempt_finished()
                 try:
                     await asyncio.wait_for(self._rediscover.wait(), timeout=REDISCOVER_S)
                 except asyncio.TimeoutError:
@@ -254,12 +258,48 @@ class PicoClient:
                 if self.ip != ip:
                     continue
                 self.last_error = f"discovery failed: {exc or type(exc).__name__}"
+                self._last_exc = exc
+                self._attempt_finished()
                 log.warning("Pico %s (retrying in %.0fs)", self.last_error, backoff)
                 try:   # an address change in setup cuts the wait short
                     await asyncio.wait_for(self._rediscover.wait(), timeout=backoff)
                     backoff = 5.0
                 except asyncio.TimeoutError:
                     backoff = min(backoff * 2, 60.0)
+
+    def _attempt_finished(self) -> None:
+        for ev in self._attempt_waiters:
+            ev.set()
+        self._attempt_waiters.clear()
+
+    async def reconnect(self, timeout: float = RECONNECT_WAIT_S) -> dict[str, Any]:
+        """Retry now instead of waiting out the backoff: re-find the Pico
+        (when no address is set), re-read its device list, and report it.
+
+        Returns {"ok", "ip", "devices"} or {"ok": False, "ip", "error",
+        "exception"}; "ip" is None when no Pico has been heard at all."""
+        if self.replay_file:
+            raise RuntimeError("replay mode has no Pico to reconnect to")
+        if not self.configured_ip:
+            # Forget the address: whoever broadcasts next is the Pico (it may
+            # have come back on a different address).
+            self.ip = ""
+            self._ip_known.clear()
+        done = asyncio.Event()
+        self._attempt_waiters.append(done)
+        self._rediscover.set()
+        log.info("Reconnect requested")
+        try:
+            await asyncio.wait_for(done.wait(), timeout=timeout)
+        except asyncio.TimeoutError:
+            if done in self._attempt_waiters:
+                self._attempt_waiters.remove(done)
+            return {"ok": False, "ip": self.ip or None, "error": "timed out", "exception": TimeoutError()}
+        if self.last_error:
+            return {"ok": False, "ip": self.ip or None, "error": self.last_error,
+                    "exception": self._last_exc}
+        n = len([d for d in self.devices if d.kind not in ("null", "system", "pico_internal")])
+        return {"ok": True, "ip": self.ip, "devices": n}
 
     async def _watchdog_loop(self) -> None:
         """A TCP exchange also wakes a Pico that has stopped broadcasting."""

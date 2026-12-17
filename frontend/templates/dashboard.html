@@ -567,7 +567,10 @@ const R = {
       ${kv("Last packet", S.last_seen_ago == null ? "—" : num(S.last_seen_ago, 1) + " s ago")}
       ${kv("Packets", S.packets ?? "—")}${kv("Rejected", S.bad_packets ?? "—")}</div>
       ${S.error ? `<div class="c-red">${esc(S.error)}</div>` : ""}
-      <div class="muted">Devices read ${S.discovered_at ? new Date(S.discovered_at * 1000).toLocaleString() : "—"}</div></div>
+      <div class="muted">Devices read ${S.discovered_at ? new Date(S.discovered_at * 1000).toLocaleString() : "—"}</div>
+      <div class="actions" style="display:flex"><button class="btn primary" id="pico-reconnect" onclick="reconnectPico()" ${reconnectBusy ? "disabled" : ""}>
+        ${reconnectBusy ? "Connecting…" : S.online ? "Reconnect" : "Connect"}</button></div>
+      ${reconnectText ? `<div class="${reconnectOk === false ? "c-red" : "muted"}">${esc(reconnectText)}</div>` : ""}</div>
       <div class="tile"><div class="lbl">Setup</div><div class="row">
       ${kv("Address from", esc({setup: "setup", env: "PICO_IP setting", auto: "first Pico heard", replay: "replay file"}[SU?.ip_source] || "—"))}
       ${kv("Setup", SU?.complete ? (SU.completed_at ? "done " + new Date(SU.completed_at * 1000).toLocaleDateString() : "skipped") : "not done")}</div>
@@ -578,7 +581,9 @@ const R = {
       ${kv("Clock (UTC)", p.clock_utc ? new Date(p.clock_utc * 1000).toISOString().slice(0, 19).replace("T", " ") : "—")}
       ${kv("Clock offset", skew == null ? "—" : signed(skew, 0) + " s")}
       ${kv("Settings changed", p.settings_changed_utc ? new Date(p.settings_changed_utc * 1000).toLocaleString() : "—")}
-      ${kv("Barograph", S.barograph ? `${S.barograph.samples} samples, ${num(S.barograph.hours, 0)} h` : "not heard yet")}</div></div>`;
+      ${kv("Barograph", S.barograph ? `${S.barograph.samples} samples, ${num(S.barograph.hours, 0)} h` : "not heard yet")}</div></div>
+      <div class="tile"><div class="lbl">Dashboard</div><div class="row">${kv("Version", esc(S.version || "—"))}</div>
+      <div class="muted">Updates come from GitHub: deploy/update.sh, or daily with the auto-update timer.</div></div>`;
     const all = ["batteries", "tanks", "temperatures", "barometers", "inclinometers", "currents", "voltages", "resistive", "unknown"]
       .flatMap(g => (S[g] || []).map(d => ({...d, group: g})));
     h += `<div class="tile full"><div class="lbl">Diagnostics · raw sensor slots (for decoding the rest of the protocol)</div>
@@ -942,6 +947,23 @@ async function saveRules() {
   if (r.ok) setTimeout(loadRules, 300);
 }
 document.addEventListener("focusin", e => { if (e.target.closest("#rules-editor")) editing = true; });
+
+// ── Pico reconnect (System screen) ─────────────────────────────────────────
+let reconnectBusy = false, reconnectText = "", reconnectOk = null;
+async function reconnectPico() {
+  if (reconnectBusy) return;
+  reconnectBusy = true; reconnectOk = null;
+  reconnectText = "Looking for the Pico… (up to 20 s)";
+  render();
+  try {
+    const r = await fetch("/api/pico/reconnect", {method: "POST"});
+    const d = await r.json().catch(() => ({}));
+    reconnectOk = r.ok && !!d.ok;
+    reconnectText = d.message || d.detail || ("Error " + r.status);
+  } catch (_) { reconnectOk = false; reconnectText = "Couldn't reach the dashboard."; }
+  reconnectBusy = false;
+  render();
+}
 
 // ── first-run setup ───────────────────────────────────────────────────────
 // Welcome → find the Pico → live readings arriving → each screen checked

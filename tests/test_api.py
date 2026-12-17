@@ -25,7 +25,7 @@ def client(tmp_path_factory):
 
 def test_health(client):
     body = client.get("/api/health").json()
-    assert body == {"ok": True, "online": True, "mode": "replay"}
+    assert body == {"ok": True, "online": True, "mode": "replay", "version": "dev"}
 
 
 def test_stats_has_every_screen(client):
@@ -135,3 +135,29 @@ def test_wiring_screen_and_port_data(client):
     fridge = next(c for c in snap["currents"] if c["port"] == 1 and c["module_model"] == "SCQ25T")
     assert fridge["feeds"]["kind"] == "battery" and fridge["module_name"].startswith("SCQ25T")
     assert "module_uid" not in client.get("/api/stats").text
+
+
+def test_reconnect_in_replay_mode(client):
+    body = client.post("/api/pico/reconnect").json()
+    assert body["ok"] is True and "Replay" in body["message"]
+
+
+def test_reconnect_messages(client, monkeypatch):
+    import main
+
+    monkeypatch.setattr(main.pico, "replay_file", None)
+
+    async def no_pico():
+        return {"ok": False, "ip": None, "error": "timed out", "exception": TimeoutError()}
+
+    async def no_route():
+        return {"ok": False, "ip": "10.0.0.9", "error": "discovery failed: No route to host",
+                "exception": OSError(113, "No route to host")}
+
+    monkeypatch.setattr(main.pico, "reconnect", no_pico)
+    body = client.post("/api/pico/reconnect").json()
+    assert body["ok"] is False and "No Pico heard" in body["message"]
+
+    monkeypatch.setattr(main.pico, "reconnect", no_route)
+    body = client.post("/api/pico/reconnect").json()
+    assert body["ok"] is False and "10.0.0.9" in body["message"] and "same Wi-Fi" in body["message"]

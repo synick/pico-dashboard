@@ -9,7 +9,10 @@
 # LAN, so use replay mode there, or run natively with `python main.py`.
 services:
   pico-dash:
-    build: .
+    build:
+      context: .
+      args:
+        APP_VERSION: ${APP_VERSION:-dev}   # deploy/update.sh sets this
     image: pico-dash:latest
     container_name: pico-dash
     network_mode: host
