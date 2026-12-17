@@ -107,3 +107,11 @@ def test_probe_of_nothing_fails_fast():
 
     with pytest.raises(OSError):
         asyncio.run(run())
+
+
+def test_blocked_but_heard_pico_gets_the_local_network_hint():
+    from main import _probe_hint
+
+    err = OSError(65, "No route to host")
+    assert "Local Network" in _probe_hint(err, heard=True)
+    assert "same Wi-Fi" in _probe_hint(err, heard=False)

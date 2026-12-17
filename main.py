@@ -241,18 +241,24 @@ class PicoAddress(BaseModel):
     ip: str
 
 
-def _probe_hint(exc: Exception) -> str:
+def _probe_hint(exc: Exception, heard: bool = False) -> str:
     text = str(exc).lower()
+    if heard and ("no route" in text or "unreachable" in text or "not permitted" in text):
+        # Its broadcasts arrive, yet connecting to it is refused locally: on a
+        # Mac that is the Local Network privacy setting, not the network.
+        return ("This computer can hear your Pico but isn't allowed to talk to it. On a Mac, open "
+                "System Settings, Privacy & Security, Local Network, and switch on the app that "
+                "runs this dashboard (for example Terminal or Docker). Then press Check again.")
     if isinstance(exc, (asyncio.TimeoutError, TimeoutError)) or "timed out" in text:
-        return ("No answer. Check the address on the Pico (Wi-Fi menu, TCP IP), that this "
-                "computer is on the same network, and that the Pico's Wi-Fi is switched on.")
+        return ("Nothing answered. Check the numbers against the TCP IP line on the Pico's Wi-Fi "
+                "screen, and that the Pico's Wi-Fi is turned on.")
     if "refused" in text:
-        return ("Something answered but refused the connection. Either it isn't a Pico, or the "
-                "Pico is busy with another app: close the Simarine app and try again.")
+        return ("Something answered, but it wasn't a Pico, or the Pico is busy talking to the "
+                "Simarine app. Close the app on your phone or tablet and press Check again.")
     if "no route" in text or "unreachable" in text:
-        return ("This address can't be reached from here. Is this computer on the same Wi-Fi "
-                "or network as the Pico? In Docker, the container needs network_mode: host.")
-    return "The Pico didn't answer as expected. Wait a few seconds and try again."
+        return ("That address can't be reached from here. The device running this dashboard "
+                "needs to be on the same Wi-Fi as the Pico.")
+    return "The Pico didn't answer properly. Wait a few seconds and press Check again."
 
 
 @app.post("/api/setup/test")
@@ -266,7 +272,8 @@ async def api_setup_test(body: PicoAddress):
     try:
         devices = await pico.probe(ip)
     except (OSError, asyncio.TimeoutError, ProtocolError) as exc:
-        return {"ok": False, "ip": ip, "error": str(exc) or type(exc).__name__, "hint": _probe_hint(exc)}
+        heard = any(h["ip"] == ip for h in pico.heard_picos())
+        return {"ok": False, "ip": ip, "error": str(exc) or type(exc).__name__, "hint": _probe_hint(exc, heard)}
     order = ["battery", "tank", "current", "temperature", "barometer", "voltage", "resistive", "inclinometer"]
     shown = sorted((d for d in devices if d.kind in order), key=lambda d: (order.index(d.kind), d.id))
     return {"ok": True, "ip": ip, "count": len(shown),

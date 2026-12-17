@@ -125,7 +125,7 @@ def test_setup_flow_in_replay_mode(client):
 
 def test_page_has_setup_wizard(client):
     page = client.get("/").text
-    assert 'id="setup"' in page and "setupInit()" in page and "How do I find my Pico" in page
+    assert 'id="setup"' in page and "setupInit()" in page and "Where do I find my Pico's address?" in page
 
 
 def test_wiring_screen_and_port_data(client):

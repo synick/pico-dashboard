@@ -32,11 +32,11 @@ def valid_pico_ip(value: str) -> str:
     try:
         addr = ipaddress.IPv4Address(value.strip())
     except ValueError:
-        raise ValueError("Enter an IPv4 address such as 192.168.1.50") from None
+        raise ValueError("Type the address as four numbers with dots, for example 192.168.1.50") from None
     if addr.is_unspecified or addr.is_multicast or str(addr).endswith(".255"):
-        raise ValueError("That isn't a device address")
+        raise ValueError("That address can't be a Pico. Check the TCP IP line on the Pico's Wi-Fi screen")
     if not (addr.is_private or addr.is_link_local or addr.is_loopback):
-        raise ValueError("A Pico is always on your local network (e.g. 192.168.x.x or 10.x.x.x)")
+        raise ValueError("That isn't a Pico address. Pico addresses usually start with 192.168, 10 or 172")
     return str(addr)
 
 

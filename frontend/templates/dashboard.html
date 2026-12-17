@@ -135,6 +135,8 @@ pre.raw { font-size: .72rem; color: var(--dim); white-space: pre-wrap; word-brea
 #setup .card.bad { border-color: var(--red); }
 #setup input[type=text] { background: var(--surface2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font: inherit; font-size: 1.05rem; flex: 1 1 200px; min-width: 0; }
 #setup details summary { cursor: pointer; color: var(--cyan); }
+#setup details.tech { margin-top: 10px; }
+#setup details.tech summary { color: var(--dim); font-size: .85rem; }
 #setup .actions { display: flex; gap: 10px; flex-wrap: wrap; }
 #setup .actions .btn, #checkbar .btn { padding: 11px 16px; }
 .btn[disabled] { opacity: .4; cursor: default; }
@@ -242,9 +244,9 @@ body.checking main { padding-bottom: 230px; }
   <div class="help" id="cb-help"></div>
   <div class="actions">
     <button class="btn" onclick="wizCheckMove(-1)">◀ Back</button>
-    <button class="btn danger" id="cb-wrong" onclick="wizWrong()">Something's wrong</button>
-    <button class="btn" id="cb-reread" onclick="wizReread(this)" hidden>Re-read devices</button>
-    <button class="btn primary" id="cb-ok" onclick="wizAnswer(true)">Looks right ▶</button>
+    <button class="btn danger" id="cb-wrong" onclick="wizWrong()">Doesn't match</button>
+    <button class="btn" id="cb-reread" onclick="wizReread(this)" hidden>Read the Pico again</button>
+    <button class="btn primary" id="cb-ok" onclick="wizAnswer(true)">It matches ▶</button>
   </div>
 </div></div>
 
@@ -261,6 +263,8 @@ const num = (v, d = 1) => {
   return /^-0(\.0+)?$/.test(s) ? s.slice(1) : s;      // no "-0"
 };
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const BATTERY_TYPE = {lifepo4: "Lithium (LiFePO4) battery", agm: "AGM battery", gel: "Gel battery",
+  deep_cycle: "Deep-cycle battery", wet_low_maintenance: "Lead-acid battery", wet_maintenance_free: "Lead-acid battery"};
 const signed = (v, d = 2) => v == null ? "—" : (v > 0 ? "+" : "") + num(v, d);
 function dur(s) {
   if (s == null) return "—";
@@ -355,7 +359,7 @@ function drawChart(el, pts, c) {
   el.setAttribute("viewBox", `0 0 ${W} ${H}`);
   if (pts.length < 2) {
     el.innerHTML = `<text x="${W / 2}" y="${H / 2}" fill="#8a8a8a" font-size="12" text-anchor="middle">` +
-      `Collecting history… (one point a minute)</text>`;
+      `The graph fills in over the next few minutes</text>`;
     return;
   }
   const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
@@ -413,8 +417,8 @@ function batteryTile(b, full) {
       ${kv("Power", signed(b.power_w, 0) + " W")}
       ${kv(st, dir ? dur(b.time_remaining_s) : "—")}
     </div>
-    ${pico && dir === "discharge" ? `<div class="muted">Pico's time-to-go, to its ${b.ttg_reserve_pct != null ? num(b.ttg_reserve_pct, 0) + " %" : ""} reserve (TTG SOC MIN)</div>` : ""}
-    ${full ? `<div class="muted">${esc((b.chemistry || "").replace(/_/g, " ").toUpperCase())}</div>` +
+    ${pico && dir === "discharge" ? `<div class="muted">Time until the battery is down to ${b.ttg_reserve_pct != null ? num(b.ttg_reserve_pct, 0) + " %, " : ""}the reserve set on your Pico</div>` : ""}
+    ${full ? `<div class="muted">${esc(BATTERY_TYPE[b.chemistry] || (b.chemistry || "").replace(/_/g, " "))}</div>` +
       chartSlot("ch-bat-" + b.id, b.key + ".soc_pct", 24, "var(--green)", "%") : ""}
   </div>`;
 }
@@ -931,28 +935,29 @@ document.addEventListener("focusin", e => { if (e.target.closest("#rules-editor"
 const ISSUES_URL = "https://github.com/synick/pico-dashboard/issues";
 const CHECKS = {
   batteries: {label: "Batteries", has: () => (S.batteries || []).length,
-    what: "Open the battery screen on your Pico. Compare each battery's name, state of charge (%), voltage and current. Current is negative while the battery is discharging. Time to go can differ by a few minutes: the Pico averages the current.",
-    wrong: "Battery names, capacity and type come from the Pico's own battery settings: change them on the Pico, then press Re-read devices."},
+    what: "On your Pico, go to the battery screen. Does the charge (%) match? Do the volts and amps match? Small differences are normal. Amps have a minus sign while the battery is being used.",
+    wrong: "Battery names and sizes are set on the Pico. If one is wrong, change it on the Pico, then press “Read the Pico again”."},
   tanks: {label: "Tanks", has: () => (S.tanks || []).length,
-    what: "Compare each tank's name, level (%) and volume (litres) with the Pico's tank screen. Colours follow the fluid type set on the Pico.",
-    wrong: "Tank names, fluid type and capacity are set on the Pico: change them there, then press Re-read devices."},
+    what: "On your Pico, go to the tank screen. Do the tank names match? Do they show the same amount (% and litres)?",
+    wrong: "Tank names and sizes are set on the Pico. If one is wrong, change it on the Pico, then press “Read the Pico again”."},
   temps: {label: "Temperatures", has: () => (S.temperatures || []).length,
-    what: "Compare each temperature sensor's name and reading (°C) with the Pico.",
-    wrong: "Sensor names are set on the Pico: rename them there, then press Re-read devices."},
+    what: "On your Pico, go to the temperature screen. Do the names and temperatures match?",
+    wrong: "Names are set on the Pico. If one is wrong, change it on the Pico, then press “Read the Pico again”."},
   currents: {label: "Current sensors", has: () => (S.currents || []).length,
-    what: "Compare each current sensor (shunt) with the Pico: things using power show negative amps, chargers positive. Watts are amps × battery voltage, so they can differ slightly from the Pico.",
-    wrong: "Shunt names and direction are set on the Pico: change them there, then press Re-read devices."},
-  baro: {label: "Barograph", has: () => (S.barometers || []).length,
-    what: "Compare the pressure (mbar) and the shape of the graph with the Pico's barograph. The history comes from the Pico itself, so the last 72 hours are there straight away.",
-    wrong: "Pressure and history both come straight from the Pico, so a difference here is most likely a decoding problem."},
-  sensors: {label: "User sensors", has: () => (S.voltages || []).length + (S.resistive || []).length,
-    what: "Compare the voltage and resistive inputs with the Pico. A resistive input with nothing connected shows 'not connected'.",
-    wrong: "Input names are set on the Pico: rename them there, then press Re-read devices."},
-  tilt: {label: "Inclinometer", has: () => (S.inclinometers || []).length,
-    what: "Compare pitch and roll with the Pico's inclinometer screen.",
-    wrong: "Support for the inclinometer is untested, so differences here are useful to hear about."},
+    what: "On your Pico, go to the current sensor screen. Do the amps match? Anything using power shows a minus sign; chargers and solar show a plus. Watts may be slightly different. That's normal.",
+    wrong: "Names are set on the Pico. If one is wrong, change it on the Pico, then press “Read the Pico again”."},
+  baro: {label: "Air pressure", has: () => (S.barometers || []).length,
+    what: "On your Pico, go to the barograph (air pressure) screen. Does the pressure match? Does the graph have the same shape?",
+    wrong: "This comes straight from the Pico, so if it doesn't match, please tell us about it."},
+  sensors: {label: "Other sensors", has: () => (S.voltages || []).length + (S.resistive || []).length,
+    what: "On your Pico, go to the user sensors screen. Do the readings match? Anything with nothing plugged in shows “not connected”. That's normal.",
+    wrong: "Names are set on the Pico. If one is wrong, change it on the Pico, then press “Read the Pico again”."},
+  tilt: {label: "Tilt", has: () => (S.inclinometers || []).length,
+    what: "On your Pico, go to the inclinometer (tilt) screen. Do the angles match?",
+    wrong: "This hasn't been tried with a real tilt sensor yet, so it's very helpful to hear if it doesn't match."},
 };
-const WRONG_TAIL = ` If a number is clearly wrong (for example ten times too big, or the wrong sign), please <a href="${ISSUES_URL}" target="_blank" rel="noopener" style="color:var(--cyan)">open an issue</a> with a photo of the Pico's screen. You can carry on either way.`;
+const TELL_US = `<a href="${ISSUES_URL}" target="_blank" rel="noopener" style="color:var(--cyan)">tell us about it</a>`;
+const WRONG_TAIL = ` If a number is way off (for example ten times too big, or plus instead of minus), please ${TELL_US} and include a photo of the Pico's screen. Either way, you can carry on.`;
 
 let SU = null;                       // last /api/setup answer
 let wiz = null;                      // {step, list, i, test, timer}
@@ -966,7 +971,7 @@ async function setupPost(path, body) {
     body: JSON.stringify(body || {})});
   let d = {};
   try { d = await r.json(); } catch (_) {}
-  if (!r.ok) throw new Error(d.detail || ("HTTP " + r.status));
+  if (!r.ok) throw new Error(d.detail || ("Something went wrong (error " + r.status + ")"));
   return d;
 }
 async function setupInit() {
@@ -994,73 +999,79 @@ function wizGo(step) {
   $("setup").classList.add("on");
   wizShow();
 }
-const stepLine = n => `<div class="steps">Setup · step ${n} of 4</div>`;
+const stepLine = n => `<div class="steps">Step ${n} of 4</div>`;
+// Help for whoever installed pico-dash: folded away from everyone else.
+const techHelp = body => `<details class="tech"><summary>Technical help (for whoever installed this)</summary>
+  <div class="card muted" style="margin-top:10px">${body}</div></details>`;
 
 function wizShow() {
   const w = $("wz"), replay = SU?.mode === "replay";
   if (wiz.step === "welcome") {
-    w.innerHTML = `${stepLine(1)}<h1>Welcome to pico-dash</h1>
-      <p>pico-dash shows your Simarine Pico's readings in any browser on your network, keeps their history and raises alarms.
-      Setup takes a few minutes:</p>
-      <ol><li>Find your Pico on the network.</li><li>Check live readings are arriving.</li>
-      <li>Go through each screen and compare it with the Pico's own display.</li></ol>
-      ${replay ? `<div class="card"><b>Replay mode</b><span class="muted">pico-dash is playing back a recorded capture, so there is no Pico to find. The address step is skipped.</span></div>` : ""}
-      <div class="actions"><button class="btn primary" onclick="wizGo('${replay ? "live" : "find"}')">Start setup</button>
-      <button class="btn" onclick="wizSkip()">Skip for now</button></div>
-      <p class="muted">You can run setup again at any time from the System screen.</p>`;
+    w.innerHTML = `${stepLine(1)}<h1>Welcome</h1>
+      <p>This dashboard shows what your Simarine Pico shows (batteries, tanks, temperatures and more)
+      on any phone, tablet or computer.</p>
+      <p>Setting it up takes about five minutes. We'll:</p>
+      <ol><li>Find your Pico.</li><li>Make sure its readings are coming through.</li>
+      <li>Look at a few screens together, to make sure the numbers match your Pico.</li></ol>
+      ${replay ? `<div class="card"><b>Demo mode</b><span class="muted">This copy shows recorded readings, not a real Pico, so we'll skip finding it.</span></div>` : ""}
+      <div class="actions"><button class="btn primary" onclick="wizGo('${replay ? "live" : "find"}')">Start</button>
+      <button class="btn" onclick="wizSkip()">Not now</button></div>
+      <p class="muted">You can do this again later from the System screen.</p>`;
   } else if (wiz.step === "find") {
     const pre = SU?.ip_source === "setup" || SU?.ip_source === "env" ? (SU.pico_ip || "") : "";
     w.innerHTML = `${stepLine(2)}<h1>Find your Pico</h1>
-      <p>pico-dash listens for the Pico on your network. If it's already broadcasting, it appears below.</p>
+      <p>Make sure your Pico is switched on. We're looking for it now. This usually takes a few seconds.</p>
       <div id="wz-heard"></div>
-      <h2>Or enter its IP address</h2>
+      <h2>Or type in your Pico's address</h2>
       <div class="actions"><input type="text" id="wz-ip" inputmode="decimal" autocomplete="off" spellcheck="false"
-        placeholder="e.g. 192.168.1.50" value="${esc(pre)}" onkeydown="if(event.key==='Enter')wizTest()">
-        <button class="btn" id="wz-test" onclick="wizTest()">Test</button></div>
+        placeholder="for example 192.168.1.50" aria-label="Pico address" value="${esc(pre)}" onkeydown="if(event.key==='Enter')wizTest()">
+        <button class="btn" id="wz-test" onclick="wizTest()">Check</button></div>
       <div id="wz-result"></div>
-      <details ${pre ? "" : "open"}><summary>How do I find my Pico's IP address?</summary>
+      <details id="wz-where" ${pre ? "" : "open"} onclick="this.dataset.touched=1"><summary>Where do I find my Pico's address?</summary>
       <div class="card" style="margin-top:10px">
       <ol>
-        <li>On the Pico, open the menu and go to <b>Wi-Fi</b> (section 8.4 of the Pico manual). Wi-Fi <b>Operation</b> must be <b>On</b>.</li>
-        <li>Look at <b>Mode</b>:
-          <ul>
-            <li><b>STA</b> (station): the Pico has joined your router's Wi-Fi. <b>TCP IP</b> is its address: enter it above.
-              Tip: in your router, reserve that address for the Pico (a "DHCP reservation") so it never changes.</li>
-            <li><b>AP</b> (access point): the Pico runs its own Wi-Fi network, named <code>pico</code> plus four digits.
-              The computer running pico-dash has to join that network, and <b>TCP IP</b> is then the Pico's address.
-              STA mode is usually better: the Pico stays on your normal network and, per the manual, more than one app can connect at once.</li>
-          </ul></li>
-        <li>No access to the Pico's menu? Your router's list of connected devices (DHCP clients) shows it too: look for the device that appears when the Pico's Wi-Fi is switched on.</li>
+        <li>On your Pico, open the settings and choose <b>Wi-Fi</b>.</li>
+        <li>Make sure Wi-Fi is turned <b>On</b>.</li>
+        <li>Find the line that says <b>TCP IP</b>. The numbers next to it (something like 192.168.1.50) are the address.
+          Type them in above exactly as shown, dots included, and press <b>Check</b>.</li>
       </ol>
-      <p class="muted">Still nothing? The computer running pico-dash must be on the same network as the Pico. In Docker, the
-      container needs <code>network_mode: host</code> (as in the supplied docker-compose.yml): Docker Desktop on Mac and Windows can't see the local network.</p>
+      <p>If the Pico's Wi-Fi screen says <b>Mode: AP</b>, the Pico makes its own Wi-Fi network, called “pico” and four numbers.
+        The phone, tablet or computer running this dashboard needs to be connected to that Wi-Fi.</p>
       </div></details>
+      ${techHelp(`<p><b>Modes:</b> in <b>STA</b> mode the Pico joins your router's Wi-Fi and gets its address from the router.
+        Reserving that address for the Pico in the router (a DHCP reservation) stops it changing. In <b>AP</b> mode the Pico runs its
+        own network; STA is usually better, as more than one app can connect at once.</p>
+        <p><b>No access to the Pico?</b> The router's list of connected devices shows it too: look for the one that appears when the Pico's Wi-Fi is switched on.</p>
+        <p><b>Nothing found automatically?</b> The computer running pico-dash must be on the same network as the Pico. In Docker, the container
+        needs <code>network_mode: host</code> (as in docker-compose.yml); Docker Desktop on Mac and Windows can't see the local network.</p>`)}
       <div class="actions"><button class="btn" onclick="wizGo('welcome')">◀ Back</button></div>`;
     wizHeard();
     wiz.timer = setInterval(async () => { await setupFetch(); if (wiz?.step === "find") wizHeard(); }, 2000);
   } else if (wiz.step === "live") {
     wiz.liveSince = Date.now();
-    w.innerHTML = `${stepLine(3)}<h1>Live readings</h1>
-      <p>pico-dash reads the Pico's device list over TCP, then listens to the readings it broadcasts several times a second.</p>
+    w.innerHTML = `${stepLine(3)}<h1>Checking the readings</h1>
+      <p>Give it a few seconds while your Pico's readings start coming through.</p>
       <div class="card" id="wz-live"></div>
       <div class="actions"><button class="btn" onclick="wizGo('${replay ? "welcome" : "find"}')">◀ Back</button>
-        <button class="btn primary" id="wz-next" onclick="wizBeginChecks()" disabled>Next: check the screens ▶</button></div>`;
+        <button class="btn primary" id="wz-next" onclick="wizBeginChecks()" disabled>Next ▶</button></div>`;
     wizLive();
     wiz.timer = setInterval(async () => { await setupFetch(); if (wiz?.step === "live") wizLive(); }, 1500);
   } else if (wiz.step === "done") {
     const rows = wiz.list.map(id => {
       const c = SU?.checks?.[id];
-      return `<div class="tick"><b class="${c?.ok ? "c-green" : c ? "c-red" : ""}">${c?.ok ? "✓" : c ? "✗" : "–"}</b>${CHECKS[id].label}</div>`;
+      return `<div class="tick"><b class="${c?.ok ? "c-green" : c ? "c-red" : ""}">${c?.ok ? "✓" : c ? "✗" : "–"}</b>${CHECKS[id].label}${
+        c ? `<span class="muted">${c.ok ? "matches" : "doesn't match"}</span>` : ""}</div>`;
     }).join("");
     const bad = wiz.list.filter(id => SU?.checks?.[id] && !SU.checks[id].ok);
-    w.innerHTML = `${stepLine(4)}<h1>All set</h1>
-      <p>pico-dash is reading your Pico at <b>${esc(S.pico_ip || SU?.pico_ip || "—")}</b>.</p>
-      <div class="card">${rows || `<span class="muted">The Pico reported no sensors to check.</span>`}</div>
-      ${bad.length ? `<p>You marked ${bad.map(id => CHECKS[id].label).join(", ")} as not matching. If it isn't something set on the Pico,
-        please <a href="${ISSUES_URL}" target="_blank" rel="noopener" style="color:var(--cyan)">open an issue</a> with a photo of the Pico's screen and a screenshot of pico-dash.</p>` : ""}
-      <p class="muted">Next: set up alarms on the Alarms screen. Defaults for low battery and tank levels are already there.</p>
+    w.innerHTML = `${stepLine(4)}<h1>All done!</h1>
+      <p>Your dashboard is ready.</p>
+      <div class="card">${rows || `<span class="muted">Your Pico has no sensors to compare.</span>`}</div>
+      ${bad.length ? `<p>You said ${bad.map(id => CHECKS[id].label.toLowerCase()).join(" and ")} didn't match. If it isn't a name or setting on the Pico,
+        please ${TELL_US} with a photo of the Pico's screen and one of this dashboard.</p>` : ""}
+      <p class="muted">Tip: the Alarms screen can warn you about a low battery or a nearly empty water tank. Sensible alarms are already switched on.</p>
       <div class="actions"><button class="btn" onclick="wizCheckMove(-1)">◀ Back</button>
-        <button class="btn primary" onclick="wizFinish()">Go to the dashboard</button></div>`;
+        <button class="btn primary" onclick="wizFinish()">Open my dashboard</button></div>
+      ${replay ? "" : `<p class="muted">Connected to the Pico at ${esc(S.pico_ip || SU?.pico_ip || "—")}.</p>`}`;
   }
   $("setup").scrollTop = 0;
 }
@@ -1071,31 +1082,33 @@ function wizHeard() {
   const heard = SU?.heard || [];
   const sig = heard.map(h => h.ip).join(",");
   if (el.dataset.sig === sig) return;
+  // Found one: fold the address help away, unless someone opened it themselves.
+  if (heard.length && !el.dataset.sig && $("wz-where") && !$("wz-where").dataset.touched) $("wz-where").open = false;
   el.dataset.sig = sig;
-  el.innerHTML = heard.length ? heard.map(h => `<div class="card good"><div class="tick"><b class="c-green">●</b>
-      <span>Pico broadcasting at <b>${esc(h.ip)}</b></span></div>
+  el.innerHTML = heard.length ? heard.map(h => `<div class="card good"><div class="tick"><b class="c-green">✓</b>
+      <span><b>Found a Pico</b> <span class="muted">(address ${esc(h.ip)})</span></span></div>
       <div class="actions"><button class="btn primary" onclick="wizUse('${esc(h.ip)}', this)">Use this Pico</button></div></div>`).join("")
-    : `<div class="card"><div class="tick"><b class="dot wait" style="margin-top:4px"></b><span>Listening for a Pico on the network…</span></div>
-      <span class="muted">Nothing heard yet. That's normal if the Pico is on a different network or Docker isn't using host networking: enter the address below instead.</span></div>`;
+    : `<div class="card"><div class="tick"><b class="dot wait" style="margin-top:4px"></b><span>Looking for your Pico…</span></div>
+      <span class="muted">If nothing appears after a minute, type in its address below instead.</span></div>`;
 }
 
 async function wizTest() {
   const ip = $("wz-ip").value.trim(), res = $("wz-result");
   if (!ip) { $("wz-ip").focus(); return; }
   $("wz-test").disabled = true;
-  res.innerHTML = `<div class="card"><span class="muted">Asking ${esc(ip)} for its device list…</span></div>`;
+  res.innerHTML = `<div class="card"><span class="muted">Checking ${esc(ip)}…</span></div>`;
   try {
     const d = await setupPost("test", {ip});
     if (d.ok) {
       const KIND = {battery: "battery", tank: "tank", current: "current sensor", temperature: "temperature",
-        barometer: "barometer", voltage: "voltage input", resistive: "resistive input", inclinometer: "inclinometer"};
-      const names = d.devices.slice(0, 8).map(x => `${esc(x.name)} <span class="muted">(${esc(KIND[x.kind] || x.kind)})</span>`).join(", ");
-      res.innerHTML = `<div class="card good"><div class="tick"><b class="c-green">✓</b><span>Found a Pico at <b>${esc(d.ip)}</b> with ${d.count} sensors</span></div>
-        <span>${names}${d.count > 8 ? ", …" : ""}</span>
+        barometer: "air pressure", voltage: "voltage", resistive: "sensor input", inclinometer: "tilt"};
+      const names = d.devices.slice(0, 6).map(x => `${esc(x.name)} <span class="muted">(${esc(KIND[x.kind] || x.kind)})</span>`).join(", ");
+      res.innerHTML = `<div class="card good"><div class="tick"><b class="c-green">✓</b><span><b>That's your Pico.</b> It has ${d.count} sensors, including:</span></div>
+        <span>${names}${d.count > 6 ? ", …" : ""}</span>
         <div class="actions"><button class="btn primary" onclick="wizUse('${esc(d.ip)}', this)">Use this Pico</button></div></div>`;
     } else {
-      res.innerHTML = `<div class="card bad"><div class="tick"><b class="c-red">✗</b><span>No Pico found at <b>${esc(d.ip)}</b></span></div>
-        <span>${esc(d.hint)}</span><span class="muted">Details: ${esc(d.error)}</span></div>`;
+      res.innerHTML = `<div class="card bad"><div class="tick"><b class="c-red">✗</b><span><b>No Pico answered at ${esc(d.ip)}.</b></span></div>
+        <span>${esc(d.hint)}</span>${techHelp(`Error: ${esc(d.error)}`)}</div>`;
     }
   } catch (e) {
     res.innerHTML = `<div class="card bad"><span>${esc(e.message)}</span></div>`;
@@ -1122,13 +1135,19 @@ function wizLive() {
     .reduce((n, g) => n + (S[g] || []).length, 0);
   const read = SU?.devices_read || nDev > 0, live = !!S.online, slow = Date.now() - wiz.liveSince > 20000;
   const row = (ok, text, wait) => `<div class="tick"><b class="${ok ? "c-green" : wait ? "" : "c-red"}">${ok ? "✓" : wait ? "…" : "✗"}</b><span>${text}</span></div>`;
-  let h = row(true, `Pico address: <b>${esc(S.pico_ip || SU?.pico_ip || "searching…")}</b>`)
-    + row(read, read ? `Device list read: ${nDev} sensors` : "Reading the device list…", !slow)
-    + row(live, live ? `Live readings arriving (${S.packets ?? 0} so far)` : "Waiting for live readings…", !slow)
-    + row(!!S.barograph, S.barograph ? `Barograph history received (${num(S.barograph.hours, 0)} h)` : "Barograph history (only if the Pico has a barometer)", true);
-  if (slow && !read) h += `<p class="c-yellow">The Pico isn't answering. ${SU?.error ? esc(SU.error) + ". " : ""}Go back and test the address again; close the Simarine app if it's open (the Pico serves one app connection at a time).</p>`;
-  else if (slow && !live) h += `<p class="c-yellow">The device list was read, but no live readings arrive. The Pico broadcasts them over UDP port 43210:
-    in Docker use <code>network_mode: host</code>, check no firewall blocks UDP 43210, and in AP mode check the Pico's Wi-Fi screen shows a UDP IP ending in .255.</p>`;
+  let h = row(read, read ? `Found your sensors: ${nDev}` : "Looking at your sensors…", !slow)
+    + row(live, live ? "Readings are coming through" : "Waiting for readings…", !slow)
+    + row(!!S.barograph, S.barograph ? `Air pressure history received (last ${num(S.barograph.hours, 0)} hours)` : "Air pressure history (only if your Pico has one)", true);
+  const blocked = /no route|unreachable|not permitted/i.test(SU?.error || "") && live;
+  if (slow && !read && blocked) h += `<p class="c-yellow">This computer can hear your Pico but isn't allowed to talk to it. On a Mac, open
+    System Settings, then Privacy &amp; Security, then Local Network, and switch on the app that runs this dashboard
+    (for example Terminal or Docker). It will carry on by itself once that's done.</p>${techHelp(`Error: ${esc(SU.error)}`)}`;
+  else if (slow && !read) h += `<p class="c-yellow">Your Pico isn't answering. If the Simarine app is open on a phone or tablet, close it
+    (the Pico only talks to one app at a time). Then press Back and Check again.</p>${SU?.error ? techHelp(`Error: ${esc(SU.error)}`) : ""}`;
+  else if (slow && !live) h += `<p class="c-yellow">Your Pico was found, but its readings aren't getting through. This is usually a setting on the
+    computer running this dashboard, so ask whoever installed it to look at the technical help below.</p>
+    ${techHelp(`The Pico broadcasts its readings on UDP port 43210. In Docker, use <code>network_mode: host</code>; make sure no firewall
+    blocks UDP 43210; and in AP mode check the Pico's Wi-Fi screen shows a UDP IP ending in .255.`)}`;
   el.innerHTML = h;
   $("wz-next").disabled = !(read && live);
 }
@@ -1144,19 +1163,20 @@ function wizCheckShow() {
   $("checkbar").classList.add("on");
   $("checkbar").classList.remove("wrong");
   document.body.classList.add("checking");
-  $("cb-step").textContent = `Setup · check ${wiz.i + 1} of ${wiz.list.length} · ${c.label}`;
+  $("cb-step").textContent = `Check ${wiz.i + 1} of ${wiz.list.length}: ${c.label}`;
   $("cb-what").textContent = c.what;
   $("cb-help").innerHTML = esc(c.wrong) + WRONG_TAIL;
-  $("cb-wrong").textContent = "Something's wrong";
+  $("cb-wrong").textContent = "Doesn't match";
   $("cb-wrong").onclick = wizWrong;
   $("cb-reread").hidden = true;
-  $("cb-ok").textContent = wiz.i + 1 < wiz.list.length ? "Looks right ▶" : "Looks right: finish ▶";
+  $("cb-ok").textContent = wiz.i + 1 < wiz.list.length ? "It matches ▶" : "It matches: finish ▶";
   go(id);
 }
 function wizWrong() {
   $("checkbar").classList.add("wrong");
   $("cb-reread").hidden = SU?.mode === "replay";
-  $("cb-wrong").textContent = "Doesn't match: next ▶";
+  $("cb-wrong").textContent = "Doesn't match: carry on ▶";
+  $("cb-ok").textContent = "It matches now ▶";
   $("cb-wrong").onclick = () => wizAnswer(false);
 }
 async function wizReread(btn) {
