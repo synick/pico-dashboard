@@ -242,6 +242,13 @@ def decode_device(dev: Device, state: dict[int, Value]) -> dict[str, Any]:
             r["trend_mbar_h"] = s1.signed / 100
     elif dev.kind == "pico_internal" and s0:             # verified vs supply
         r["supply_v"] = s0.second / 1000
+        # Slots 1-3 are never broadcast. Slot 4: when the Pico's settings were
+        # last changed (Unix seconds, Pico clock). Verified 2026-12-17: it
+        # jumped from 2026-06-09 to the minute DISPLAY TYPE was changed on the
+        # Pico, and stayed put otherwise. Slot 5 (-1002) never changed.
+        s4 = slot[4] if len(slot) > 4 else None
+        if s4 is not None and s4.available and s4.number > 1_500_000_000:
+            r["settings_changed_utc"] = s4.number
     elif dev.kind == "voltage" and s0:
         v = s0.second / 1000
         r["voltage_v"] = v

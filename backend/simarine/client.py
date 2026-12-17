@@ -54,6 +54,7 @@ class PicoClient:
         self.history: p.HistorySeries | None = None
         self.history_at = 0.0
         self.clock_skew_s: float | None = None   # Pico clock minus real time
+        self.settings_changed_utc: int | None = None   # Pico's last settings change
         self.heard: dict[str, dict[str, Any]] = {}  # every Pico heard: ip -> {last, packets}
 
         self._ip_known = asyncio.Event()
@@ -128,10 +129,25 @@ class PicoClient:
         self.last_seen = time.monotonic()
         self.packets += 1
         self._update_clock_skew()
+        self._check_settings_changed()
         if self.devices and props.values and max(props.values) >= self.slots_used:
             log.info("Sensor layout changed (slot %d >= %d); re-reading devices",
                      max(props.values), self.slots_used)
             self._rediscover.set()
+
+    def _check_settings_changed(self) -> None:
+        """Re-read the device list when the Pico says its settings changed
+        (names, capacities, sensors added or removed)."""
+        internal = next((d for d in self.devices if d.kind == "pico_internal"), None)
+        if internal is None:
+            return
+        changed = decode_device(internal, self.state).get("settings_changed_utc")
+        if changed is None:
+            return
+        if self.settings_changed_utc is not None and changed != self.settings_changed_utc:
+            log.info("Pico settings changed; re-reading devices")
+            self._rediscover.set()
+        self.settings_changed_utc = changed
 
     def _update_clock_skew(self) -> None:
         system = next((d for d in self.devices if d.kind == "system"), None)
@@ -301,6 +317,7 @@ class PicoClient:
                 continue
             if dev.kind == "pico_internal":
                 pico["supply_v"] = readings.get("supply_v")
+                pico["settings_changed_utc"] = readings.get("settings_changed_utc")
                 pico["internal_raw"] = readings.get("raw")
                 continue
             groups[group_for[dev.kind]].append({**dev.public(), **readings})

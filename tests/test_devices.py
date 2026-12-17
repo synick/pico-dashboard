@@ -170,3 +170,32 @@ def test_barometer_reports_its_trend(devices, state):
     s1 = state[baro.start + 1]
     r = decode_device(baro, state)
     assert r.get("trend_mbar_h") == (s1.signed / 100 if s1.available else None)
+
+
+def test_pico_reports_when_its_settings_last_changed(devices, state):
+    """Pico-internal slot 4: the Pico's last settings change (here 9 June 2026)."""
+    from backend.simarine.devices import decode_device
+
+    internal = next(d for d in devices if d.kind == "pico_internal")
+    assert decode_device(internal, state)["settings_changed_utc"] == state[internal.start + 4].number == 1780981675
+
+
+def test_client_rereads_devices_when_pico_settings_change(devices, state):
+    import dataclasses
+    from backend.simarine import protocol as p
+    from backend.simarine.client import PicoClient
+    from backend.simarine.devices import assign_slots
+
+    client = PicoClient()
+    client.devices = [dataclasses.replace(d) for d in devices]
+    assign_slots(client.devices)
+    slot = next(d for d in client.devices if d.kind == "pico_internal").start + 4
+
+    client.state = dict(state)
+    client._check_settings_changed()
+    assert not client._rediscover.is_set()                     # first sighting: nothing to compare
+
+    client.state[slot] = p.Value((1797508970).to_bytes(4, "big"))
+    client._check_settings_changed()
+    assert client._rediscover.is_set()
+    assert client.settings_changed_utc == 1797508970

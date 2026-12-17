@@ -98,6 +98,58 @@ pico-dash finds it at the same place every time.
 
 ---
 
+## What works, and what doesn't
+
+Tested against one real Pico (firmware as of Dec 2026) with an SCQ25T and an
+SC303 module, one lithium battery, one fresh-water tank and one temperature
+sensor, with the Pico on a router's network.
+
+**Works**
+
+- Live readings from every sensor the Pico broadcasts: batteries (SoC, V, A,
+  Ah, the Pico's own time-to-go), tanks, temperatures, current sensors and
+  their Coulomb counters, barometer and its trend, voltage and resistive
+  inputs, Pico supply voltage and clock.
+- Names, capacities, battery chemistry and tank fluid, as set on the Pico.
+  The device list is re-read automatically when the Pico's settings change.
+- The Pico's own 72-hour barograph, from the moment the dashboard starts.
+- First-run setup in the browser: finding the Pico and checking each screen.
+- 30 days of history for every reading, and alarms with sound.
+- Any number of browsers at once, alongside the Simarine app.
+
+**Untested** (should work, but no hardware here to prove it)
+
+- Inclinometer (SDI01) screen: decoded from spymarine only.
+- Charging: time-to-full and the charging-side values. The battery has only
+  been watched discharging.
+- More than one battery, fuel / waste / other tank types, more than one
+  temperature sensor, other modules than SCQ25T and SC303.
+- The Pico in hotspot (AP) mode, other Pico firmware versions.
+- An actual Raspberry Pi. The image builds and runs on arm64 (tested on a
+  Mac), the same architecture as a Pi 4 or 5 on 64-bit Raspberry Pi OS.
+- The iPhone app in `ios/`: it builds, but its CarPlay screens haven't been
+  tried in the CarPlay window, and a real car needs Apple's CarPlay
+  driving-task entitlement.
+
+**Not supported**
+
+- **Changing anything on the Pico.** The dashboard is read-only: names,
+  capacities, calibration, alarms, Wi-Fi, brightness, lock and counter resets
+  are still done on the Pico or in the Simarine app. No write protocol is known.
+- **The Pico's own alarm settings.** They can't be read over the network, so
+  the dashboard has its own alarm rules (Alarms screen) and the Pico's alarms
+  are not mirrored.
+- **Sea-level pressure.** The barometer is shown as the Pico broadcasts it.
+  Whether that is the sea-level-corrected value on the Pico's screen hasn't
+  been checked.
+- **Simarine cloud / remote mode.** Local network only. To see it away from
+  the network, use your own VPN.
+- **Several Picos at once.** One dashboard follows one Pico.
+- **Logins.** There is no authentication: anyone who can reach the dashboard
+  can see it and edit the alarm rules. Keep it on a private network.
+- **Still undecoded:** battery slot 3 (probably a charging value) and
+  Pico-internal slot 5. They are shown raw on the System screen.
+
 ## What's replicated
 
 From the Pico manual (v10) and the device itself (firmware as of Dec 2026).
@@ -113,7 +165,7 @@ From the Pico manual (v10) and the device itself (firmware as of Dec 2026).
 | User sensors (voltage and resistive inputs) | Yes | Shows "not connected" for open inputs |
 | Alarms: low/high limit, delay, Hide / Snooze 5·30 min / Dismiss, sound | Yes | Rules live in pico-dash: the Pico's alarm settings can't be read over the network |
 | History graphs | Yes | Barograph from the Pico; everything else recorded by pico-dash (SQLite) |
-| Pico system info (supply voltage, clock) | Yes | System screen, with raw diagnostics |
+| Pico system info (supply voltage, clock, last settings change) | Yes | System screen, with raw diagnostics |
 | Settings menus (add devices, calibration, Wi-Fi, lock, brightness) | No | No known protocol for writing settings; use the Pico or the app |
 | Remote mode (via Simarine cloud) | No | Local network only |
 
@@ -137,7 +189,7 @@ frame's CRC verifies and the readings agree with each other.
   halves (`first`, `second`) or one 32-bit number.
 - **Slots**: each device owns a run of consecutive sensor slots in the
   `0xB0` message, in device-id order (battery 5, shunt 2, barometer 2,
-  Pico-internal 6, most others 1).
+  Pico-internal 6 of which only 0, 4 and 5 are broadcast, most others 1).
 
 | Reading | Where | Scale | Status |
 |---|---|---|---|
@@ -158,6 +210,8 @@ frame's CRC verifies and the readings agree with each other.
 | Inclinometer | slot 0 `second` | ÷ 10 → ° | from spymarine, untested |
 | Pico supply | internal slot 0 `second` | ÷ 1000 → V | verified |
 | Pico clock | system slot 0 32-bit | Unix seconds (UTC) | verified |
+| Pico local clock | device type 7, slot 0 32-bit | Unix seconds + the Pico's time-zone offset | seen live (UTC + 11 h) |
+| Pico settings last changed | internal slot 4 32-bit | Unix seconds (Pico clock) | verified: moved from 2026-06-09 to the minute a battery setting was changed on the Pico, constant otherwise; triggers a device re-read |
 
 **Barograph history (`0xC1`, ~1/s, decoded):** the Pico broadcasts its own
 72-hour barograph. Payload: `00 0B | timestamp | FF | timestamp | FF | n | FF`
@@ -172,7 +226,9 @@ sample times are corrected using the clock it broadcasts.
 **Still unknown** (shown raw on the System screen so they can be decoded):
 battery slot 3 (always `7FFFFFFF` = not available while discharging, with
 DISPLAY TYPE either Simple or Detailed, so probably a charging-only value),
-and Pico-internal slots 1–5. The firmware image would answer these quickly.
+and Pico-internal slot 5 (always −1002, the same value as device 2, a type-4
+"Sensor 1"). Pico-internal slots 1–3 are never broadcast. The firmware image
+would answer these quickly.
 
 The system device (type 10) holds the Pico's Wi-Fi name and password; it is
 never exposed by the API.

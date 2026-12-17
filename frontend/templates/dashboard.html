@@ -564,6 +564,7 @@ const R = {
       ${kv("Supply", num(p.supply_v, 2) + " V")}
       ${kv("Clock (UTC)", p.clock_utc ? new Date(p.clock_utc * 1000).toISOString().slice(0, 19).replace("T", " ") : "—")}
       ${kv("Clock offset", skew == null ? "—" : signed(skew, 0) + " s")}
+      ${kv("Settings changed", p.settings_changed_utc ? new Date(p.settings_changed_utc * 1000).toLocaleString() : "—")}
       ${kv("Barograph", S.barograph ? `${S.barograph.samples} samples, ${num(S.barograph.hours, 0)} h` : "not heard yet")}</div></div>`;
     const all = ["batteries", "tanks", "temperatures", "barometers", "inclinometers", "currents", "voltages", "resistive", "unknown"]
       .flatMap(g => (S[g] || []).map(d => ({...d, group: g})));
