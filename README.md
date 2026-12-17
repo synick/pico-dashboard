@@ -3,7 +3,8 @@
 A live web dashboard for the **Simarine Pico** battery monitor. It runs in
 Docker on a Raspberry Pi (or any Linux machine) on the same network as the
 Pico, and shows everything the Pico's own display does in any browser: phone,
-tablet, laptop or a touchscreen kiosk.
+tablet, laptop or a touchscreen kiosk. An [iPhone app](#iphone-and-carplay-app)
+shows the same readings on the phone and on CarPlay.
 
 ![pico-dash home screen](docs/dashboard-home.png)
 
@@ -322,6 +323,42 @@ chromium-browser --kiosk --noerrdialogs --disable-infobars \
 
 `--autoplay-policy` lets alarm beeps play without a first tap on the screen.
 
+## iPhone and CarPlay app
+
+`ios/` holds a small iPhone app, Pico Dash, that reads a running pico-dash
+dashboard (it doesn't talk to the Pico itself). It updates every 2 seconds.
+
+- **On the phone:** battery (charge, voltage, current, power, time to your
+  Pico's reserve or to full), tanks, the current sensors you've named, cabin
+  temperature and air pressure with its trend.
+- **On CarPlay:** Battery, Tanks and Power tabs with the same readings.
+  CarPlay apps can only use Apple's standard screen layouts, so these are
+  labelled values, not the web dashboard.
+- If the dashboard can't be reached, it keeps the last readings and says so.
+
+To use it, open the app and type the address you open pico-dash at in a
+browser, for example `http://raspberrypi.local:8080`. The phone has to be on
+the same Wi-Fi as the dashboard. iOS asks once for permission to use the
+local network: say Allow.
+
+**Build it** (needs a Mac with Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen)):
+
+```
+cd ios
+xcodegen generate
+open PicoDash.xcodeproj
+```
+
+Choose your team under Signing & Capabilities, then run it on your iPhone.
+To see the CarPlay screens without a car, run it in the iOS Simulator and
+choose I/O > External Displays > CarPlay.
+
+**In a real car**, CarPlay only shows apps that Apple has granted the CarPlay
+*driving task* entitlement (`com.apple.developer.carplay-driving-task`, in
+`ios/PicoDash/PicoDash.entitlements`). Request it for your developer account
+at [developer.apple.com/carplay](https://developer.apple.com/carplay/) before
+building for the car. The phone screens work without it.
+
 ## Layout
 
 ```
@@ -338,4 +375,5 @@ frontend/templates/dashboard.html  the whole UI, no build step, no CDN
 tools/discover_pico.py      command-line discovery and decode
 tests/                      protocol, devices, alarms, history, setup, API
 docs/                       screenshots
+ios/                        iPhone and CarPlay app (SwiftUI; XcodeGen project.yml)
 ```
