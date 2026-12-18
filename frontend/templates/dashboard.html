@@ -91,6 +91,18 @@ main { flex: 1; overflow-y: auto; padding: 0 var(--gap) var(--gap); }
   padding: 5px 10px; font-size: .85rem; color: var(--dim); }
 .chips button.active { border-color: var(--cyan); color: var(--cyan); }
 
+/* WAN */
+.wan { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.wan button { padding: 14px 6px; border-radius: 10px; border: 2px solid var(--border);
+  background: var(--surface2); color: var(--dim); font-weight: 600; }
+.wan button.active { border-color: var(--green); background: #052e16; color: var(--green); }
+.wan button.pending { border-color: var(--yellow); color: var(--yellow); }
+.wan button.off { opacity: .45; cursor: not-allowed; }
+.wan .sub { display: block; font-size: .7rem; color: var(--dim); margin-top: 3px; font-weight: 400; }
+.wan .sub .dot { display: inline-block; width: 7px; height: 7px; margin-right: 4px; vertical-align: 1px; }
+.wan button.confirm { border-color: var(--yellow); color: var(--yellow); }
+.dot.warn { background: var(--orange); } .dot.idle { background: #555; }
+.wan .ico { display: block; font-size: 1.3rem; margin-bottom: 4px; }
 
 /* alarms */
 .alarm-item { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px;
@@ -99,6 +111,7 @@ main { flex: 1; overflow-y: auto; padding: 0 var(--gap) var(--gap); }
 .btn { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; }
 .btn.primary { border-color: var(--green); color: var(--green); }
 .btn.danger { border-color: var(--red); color: var(--red); }
+.btn:disabled { opacity: .5; }
 table.rules { width: 100%; border-collapse: collapse; font-size: .9rem; }
 table.rules th { text-align: left; color: var(--dim); font-weight: 600; font-size: .72rem;
   text-transform: uppercase; padding: 6px 4px; }
@@ -517,6 +530,7 @@ const R = {
         <div><span class="big">${num(bb.pressure_mbar, 1)}</span><span class="unit">mbar</span></div>
         <div class="muted">${baroTrend(bb)}</div></div>`;
     }
+    h += wanTile();
     return h;
   },
   batteries() {
@@ -1015,6 +1029,137 @@ async function reconnectPico() {
   render();
 }
 
+// ── Internet feed (UMR router) ────────────────────────────────────────────
+const WAN_ICON = {starlink: "🛰️", wifi: "📡", lte: "📶"};
+const WAN_DOT = {in_use: "ok", standby: "ok", connecting: "wait", down: "warn", no_sim: "warn", pin: "warn", idle: "idle"};
+let wan = null, wanPending = null, wanMsg = "Checking the router…", wanErr = false;
+let wanConfirm = null, wanConfirmTimer = null;  // a feed with no connection, tapped once
+function wanFeed(id) { return wan?.feeds?.find(f => f.id === id); }
+function wanTile() {
+  // Buttons stay put (Starlink · Wi-Fi · 4G); the order is in the status line.
+  const feeds = [["starlink", "Starlink"], ["wifi", "Wi-Fi"], ["lte", "4G"]]
+    .map(([id, label]) => wanFeed(id) || {id, label, enabled: true, state: "unknown"});
+  return `<div class="tile full"><div class="lbl">Internet feed</div>
+    <div class="wan">${feeds.map(f => {
+      const off = wan?.ok && !f.enabled;  // off on the router: set it up in the UMR portal first
+      const cls = wanPending === f.id || wanApplying?.id === f.id ? "pending" : wanConfirm === f.id ? "confirm"
+        : wan?.ok && wan.primary === f.id ? "active" : "";
+      const sub = !wan?.ok ? "" : off ? "Off on router"
+        : f.state && f.state !== "unknown" ? `<i class="dot ${WAN_DOT[f.state] || "idle"}"></i>${esc(f.text)}` : "";
+      return `<button id="wan-${f.id}" ${wanPending || wanApplying || off ? "disabled" : ""} class="${cls}${off ? " off" : ""}"
+      onclick="setWan('${f.id}')"><span class="ico">${WAN_ICON[f.id] || "🌐"}</span>${esc(f.label)}${sub ? `<span class="sub">${sub}</span>` : ""}</button>`;
+    }).join("")}</div>
+    <div class="${wanErr ? "c-red" : wanConfirm || wanApplying ? "c-yellow" : "muted"}" id="wan-status">${esc(wanMsg || wanSummary())}${wan?.mock ? " (mock)" : ""}</div></div>`;
+}
+function wanSummary() {
+  if (!wan?.ok) return "";
+  const order = "Priority: " + wan.feeds.map(f => f.label + (f.enabled ? "" : " (off)")).join(" → ");
+  const first = wanFeed(wan.primary), used = wanFeed(wan.in_use);
+  // First in line but not connected: say which feed the router is really on.
+  if (first && first.online === false)
+    return `${order}. ${first.label} isn't connected, ` + (used ? `so the router is using ${used.label}.` : "and no other feed is either.");
+  return order;
+}
+function wanRender() { if (current === "home") render(); }
+function wanShow(d, msg = "") {
+  wan = d; wanErr = !d.ok; wanMsg = d.ok ? msg : "Router: " + (d.error || "unavailable");
+  wanRender();
+}
+function wanClearConfirm() { wanConfirm = null; wanMsg = ""; clearTimeout(wanConfirmTimer); }
+
+// Switching restarts the router's network: its Wi-Fi (and usually this
+// screen) drops for up to a minute, so nothing from the server gets through
+// meanwhile. The countdown runs here in the page, every request has a short
+// timeout, and the tile polls until the router answers with the new order.
+const WAN_DROP_S = 60, WAN_GIVE_UP_S = 180;
+let wanApplying = null;  // {id, label, since, offline, timer, polling}
+function wanFetch(url, opts = {}, ms = 3000) {
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms);
+  return fetch(url, {...opts, signal: ac.signal}).finally(() => clearTimeout(t));
+}
+async function setWan(id) {
+  if (wanPending || wanApplying) return;
+  if (wan?.ok && wan.primary === id) { if (wanConfirm) { wanClearConfirm(); wanRender(); } return; }
+  const f = wanFeed(id);
+  if (wan?.ok && !f?.enabled) return;
+  const label = f?.label || id;
+  if (wanConfirm !== id) {
+    clearTimeout(wanConfirmTimer);
+    wanConfirm = id; wanErr = false;
+    const used = wanFeed(wan?.in_use);
+    const notUp = f && f.online === false
+      ? ` ${label} isn't connected (${f.text.toLowerCase()}), so the router would stay on ${used ? used.label : "no feed"} until it is.` : "";
+    wanMsg = `Switching restarts the router's Wi-Fi: phones and this screen drop off for up to a minute.${notUp} Tap ${label} again to switch.`;
+    wanConfirmTimer = setTimeout(() => { if (wanConfirm === id) { wanClearConfirm(); wanRender(); } }, 8000);
+    wanRender();
+    return;
+  }
+  wanClearConfirm();
+  wanPending = id; wanErr = false; wanMsg = `Switching to ${label}…`;
+  wanRender();
+  let r = null, d = {};
+  try {
+    r = await wanFetch("/api/network/primary", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({feed: id})}, 10000);
+    d = await r.json().catch(() => ({}));
+  } catch (_) { r = null; }  // no answer: the Wi-Fi most likely dropped as the router restarted
+  wanPending = null;
+  if (r && !r.ok) { wanErr = true; wanMsg = "Couldn't switch: " + (d.detail || "error " + r.status); wanRender(); return; }
+  if (r && d.ok && d.feeds) wan = d;
+  wanStartFollow(id, label, Date.now(), !r);
+}
+function wanStartFollow(id, label, since, offline = false) {
+  if (wanApplying) return;
+  const A = wanApplying = {id, label, since, offline, polling: false};
+  A.timer = setInterval(() => { wanTick(A); }, 1000);  // the countdown needs no server
+  wanTick(A);
+}
+function wanStopFollow() { if (wanApplying) clearInterval(wanApplying.timer); wanApplying = null; }
+function wanTick(A) {
+  if (wanApplying !== A) return;
+  const secs = Math.floor((Date.now() - A.since) / 1000), left = WAN_DROP_S - secs;
+  if (secs > WAN_GIVE_UP_S) {
+    wanStopFollow(); wanErr = true;
+    wanMsg = `Lost touch with the router after the switch (${Math.round(WAN_GIVE_UP_S / 60)} min). Check this screen's Wi-Fi and the UMR portal, then reload.`;
+    wanRender(); return;
+  }
+  wanErr = false;
+  wanMsg = left > 0
+    ? `Switching to ${A.label}: the router is restarting its network. Back in about ${left} s.` + (A.offline ? " This screen is offline meanwhile." : "")
+    : `Switching to ${A.label}: taking longer than usual… ${secs} s` + (A.offline ? " (this screen is still offline)" : "");
+  wanRender();
+  if (secs % 3 === 0 && !A.polling) wanPoll(A);  // try the server every 3 s
+}
+async function wanPoll(A) {
+  A.polling = true;
+  let d = null;
+  try { d = await (await wanFetch("/api/network/status", {}, 2500)).json(); } catch (_) { d = null; }
+  A.polling = false;
+  if (wanApplying !== A) return;
+  A.offline = !d;
+  if (!d) return;  // still offline: the countdown carries on
+  if (d.feeds) wan = d;
+  if (d.applying) return;  // the server is still waiting for the router
+  wanStopFollow();
+  if (!d.ok) { wanShow(d); return; }  // e.g. the router hasn't come back
+  const done = `Switched to ${A.label}.`;
+  if (d.primary === A.id) { wanErr = false; wanMsg = done; setTimeout(() => { if (wanMsg === done) { wanMsg = ""; wanRender(); } }, 10000); }
+  else { wanErr = true; wanMsg = `The switch didn't take: the router still has ${wanFeed(d.primary)?.label || "another feed"} first.`; }
+  wanRender();
+}
+async function loadWan() {
+  if (wanPending || wanConfirm || wanApplying) return;
+  let d;
+  try { d = await (await wanFetch("/api/network/status", {}, 5000)).json(); }
+  catch (_) { wanErr = true; wanMsg = "Router status unavailable"; wanRender(); return; }
+  if (d.applying) {  // a switch from another screen (or before a reload): follow it here too
+    wan = d;
+    wanStartFollow(d.primary, wanFeed(d.primary)?.label || d.primary, Date.now() - (d.applying_for || 0) * 1000);
+    return;
+  }
+  wanShow(d);
+}
+
 // ── first-run setup ───────────────────────────────────────────────────────
 // Welcome → find the Pico → live readings arriving → each screen checked
 // against the Pico's own display → summary. Re-run from the System screen.
@@ -1313,14 +1458,16 @@ function connect() {
   ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
   ws.onopen = () => { $("ws-dot").className = "dot ok"; wsDelay = 1000; };
   ws.onmessage = e => { try { onData(JSON.parse(e.data)); } catch (_) {} };
-  ws.onclose = () => { $("ws-dot").className = "dot bad"; setTimeout(connect, wsDelay); wsDelay = Math.min(wsDelay * 2, 30000); };
+  ws.onclose = () => { $("ws-dot").className = "dot bad"; setTimeout(connect, wsDelay); wsDelay = Math.min(wsDelay * 2, 8000); };
   ws.onerror = () => ws.close();
 }
 setInterval(() => { $("clock").textContent = new Date().toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}); }, 1000);
 setInterval(loadRules, 60000);
+setInterval(loadWan, 15000);
 
 go(current);
 connect();
+loadWan();
 loadRules();
 setupInit();
 fetch("/api/stats").then(r => r.json()).then(onData).catch(() => {});

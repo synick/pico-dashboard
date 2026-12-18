@@ -1,0 +1,602 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		18B37FF604C2CC8113ADAD4D /* CarPlaySceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84403DE8FEB44A8CAF5367A8 /* CarPlaySceneDelegate.swift */; };
+		2F9E9E3EDD683D76FC1760FD /* ArrangeTilesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 062230CE28F86CD152752A0F /* ArrangeTilesView.swift */; };
+		30379FAA16EC11DDFD91D27B /* make_expected.py in Resources */ = {isa = PBXBuildFile; fileRef = D8A44CF399195480C0036BDF /* make_expected.py */; };
+		34C748C5E2C0EDD3FD9C14F1 /* CompanionServerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F2F188275407DE6B252386D /* CompanionServerView.swift */; };
+		46D67DC1ADFF587127241A32 /* PicoProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = F523AF77CEB998CBACDEC095 /* PicoProtocol.swift */; };
+		4E5933E4141F47B705A13647 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BBAD396338BCFE8D6A9C5DE /* RootView.swift */; };
+		534DCC0BDFD4F65D9E18332F /* TileLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E03A435442420C513D514422 /* TileLayoutTests.swift */; };
+		5DF9D882132679F8D199DCE0 /* TileLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52DD44C6F5E0D10A21366B8A /* TileLayout.swift */; };
+		64681813304F4D56BC368F7D /* Format.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2BDCF1987FFADA9EF9E68BA /* Format.swift */; };
+		64B6F8FD2BEEEBA5287DC9DE /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A36D2D83EC1CCEA0DFB4B0 /* HistoryView.swift */; };
+		67351B5D06D249E03043544E /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 4E3B80C4D612A2717A059B1C /* Assets.xcassets */; };
+		706172A6D75D549D97049737 /* DashStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB82B9BF5F881B40ADA87FDC /* DashStore.swift */; };
+		7499BCF94FC791AF92030FCE /* expected_decode.json in Resources */ = {isa = PBXBuildFile; fileRef = 6A50EE5FCD57B07E87461E9E /* expected_decode.json */; };
+		7709EB90E8AE8AA70034CE7D /* PicoDirectClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC05A571EC62F3CE77BC59C3 /* PicoDirectClient.swift */; };
+		843E9216ED7010B1171BE8E5 /* Snapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49A4D4D176EBA411E3859FB3 /* Snapshot.swift */; };
+		84DA3F94BC8191C042284B4E /* SetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A613C1AED17DF370ACFC8FD7 /* SetupView.swift */; };
+		B11D384A5189942F38411613 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D75884CEEF2E758A299F3439 /* SettingsView.swift */; };
+		BEDEFABCFB4A61702996FBCC /* pico_capture.json in Resources */ = {isa = PBXBuildFile; fileRef = EE87EF0A87D8D66A2F38042B /* pico_capture.json */; };
+		DFEC17A2117CFA457B0B3B80 /* AlarmsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 146DD6085CA8B58468B7C1BC /* AlarmsView.swift */; };
+		E38F09530BC37044BECAC29E /* PicoDevices.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAC9F861767AC663CEB92AF5 /* PicoDevices.swift */; };
+		E6610462C6AD9A616B8A7E32 /* DashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2D8255994962D5B0CA69F15 /* DashboardView.swift */; };
+		EB0D879F6F746482BC758663 /* NetworkView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A46AD45A4FAD8DBFD0E9A8A5 /* NetworkView.swift */; };
+		FD6776A345B822146F897B4E /* CampvanApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E44C8FB9FAC88A79E0E0D9D /* CampvanApp.swift */; };
+		FD7CB082CAAF524F2D6B9EF7 /* PicoDecoderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF11F8C4B80EF8E4F9107D18 /* PicoDecoderTests.swift */; };
+		FF56D733EB1FBACE96B8D6F8 /* ServerFinder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57D71EA0C1282218C2E3972D /* ServerFinder.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		2A90320B0AB1A5AF081CC9DA /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 0BF711D03FB5D78D07E41832 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 1FC1C8D56F42C8B3B7A26B69;
+			remoteInfo = CampvanDash;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		062230CE28F86CD152752A0F /* ArrangeTilesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArrangeTilesView.swift; sourceTree = "<group>"; };
+		146DD6085CA8B58468B7C1BC /* AlarmsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlarmsView.swift; sourceTree = "<group>"; };
+		1BBAD396338BCFE8D6A9C5DE /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		34D1D2FB7CEF0198A3B85951 /* CampvanDash.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = CampvanDash.entitlements; sourceTree = "<group>"; };
+		386FF4CB76C674EF1E873291 /* CampvanDashTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = CampvanDashTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		3F2F188275407DE6B252386D /* CompanionServerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionServerView.swift; sourceTree = "<group>"; };
+		458E0016CD789A466E13C7D3 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		49A4D4D176EBA411E3859FB3 /* Snapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Snapshot.swift; sourceTree = "<group>"; };
+		4E3B80C4D612A2717A059B1C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		52DD44C6F5E0D10A21366B8A /* TileLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TileLayout.swift; sourceTree = "<group>"; };
+		57D71EA0C1282218C2E3972D /* ServerFinder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerFinder.swift; sourceTree = "<group>"; };
+		5E44C8FB9FAC88A79E0E0D9D /* CampvanApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CampvanApp.swift; sourceTree = "<group>"; };
+		6A50EE5FCD57B07E87461E9E /* expected_decode.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = expected_decode.json; sourceTree = "<group>"; };
+		84403DE8FEB44A8CAF5367A8 /* CarPlaySceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarPlaySceneDelegate.swift; sourceTree = "<group>"; };
+		A1495E258D958C51756A8FC3 /* CampvanDash.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = CampvanDash.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A46AD45A4FAD8DBFD0E9A8A5 /* NetworkView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkView.swift; sourceTree = "<group>"; };
+		A613C1AED17DF370ACFC8FD7 /* SetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupView.swift; sourceTree = "<group>"; };
+		A6151498185E8544AA4DEEA2 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
+		C2BDCF1987FFADA9EF9E68BA /* Format.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Format.swift; sourceTree = "<group>"; };
+		CC05A571EC62F3CE77BC59C3 /* PicoDirectClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PicoDirectClient.swift; sourceTree = "<group>"; };
+		D75884CEEF2E758A299F3439 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		D8A44CF399195480C0036BDF /* make_expected.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = make_expected.py; sourceTree = "<group>"; };
+		DAC9F861767AC663CEB92AF5 /* PicoDevices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PicoDevices.swift; sourceTree = "<group>"; };
+		DB82B9BF5F881B40ADA87FDC /* DashStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashStore.swift; sourceTree = "<group>"; };
+		E03A435442420C513D514422 /* TileLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TileLayoutTests.swift; sourceTree = "<group>"; };
+		E1A36D2D83EC1CCEA0DFB4B0 /* HistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryView.swift; sourceTree = "<group>"; };
+		EE87EF0A87D8D66A2F38042B /* pico_capture.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = pico_capture.json; sourceTree = "<group>"; };
+		F2D8255994962D5B0CA69F15 /* DashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardView.swift; sourceTree = "<group>"; };
+		F523AF77CEB998CBACDEC095 /* PicoProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PicoProtocol.swift; sourceTree = "<group>"; };
+		FB1E45F3C150892EDDB04C6C /* CampvanDash-CarPlay.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "CampvanDash-CarPlay.entitlements"; sourceTree = "<group>"; };
+		FF11F8C4B80EF8E4F9107D18 /* PicoDecoderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PicoDecoderTests.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		1D64A7D715AD40782FB73EB8 /* Model */ = {
+			isa = PBXGroup;
+			children = (
+				DB82B9BF5F881B40ADA87FDC /* DashStore.swift */,
+				C2BDCF1987FFADA9EF9E68BA /* Format.swift */,
+				57D71EA0C1282218C2E3972D /* ServerFinder.swift */,
+				49A4D4D176EBA411E3859FB3 /* Snapshot.swift */,
+				52DD44C6F5E0D10A21366B8A /* TileLayout.swift */,
+			);
+			path = Model;
+			sourceTree = "<group>";
+		};
+		1DEA353A92E72CE2ADB7A20D /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				A6151498185E8544AA4DEEA2 /* Base.xcconfig */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+		25E1AA2E6BE68EC867AD9797 /* campvan-dash */ = {
+			isa = PBXGroup;
+			children = (
+				F2E444A55883C1F52158AE6B /* tests */,
+			);
+			name = "campvan-dash";
+			path = ..;
+			sourceTree = "<group>";
+		};
+		2CC1A1C513115E5A0D64A195 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A1495E258D958C51756A8FC3 /* CampvanDash.app */,
+				386FF4CB76C674EF1E873291 /* CampvanDashTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		4BB0F1FA20271C6E6742D59D = {
+			isa = PBXGroup;
+			children = (
+				25E1AA2E6BE68EC867AD9797 /* campvan-dash */,
+				A998653DE5914719E654BE5B /* CampvanDash */,
+				D377E78346DBB6B4B0FDC964 /* CampvanDashTests */,
+				1DEA353A92E72CE2ADB7A20D /* Config */,
+				2CC1A1C513115E5A0D64A195 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		56AB591B17D62CA7F4F49041 /* CarPlay */ = {
+			isa = PBXGroup;
+			children = (
+				84403DE8FEB44A8CAF5367A8 /* CarPlaySceneDelegate.swift */,
+			);
+			path = CarPlay;
+			sourceTree = "<group>";
+		};
+		608D6B89E21185D132656F2D /* Direct */ = {
+			isa = PBXGroup;
+			children = (
+				DAC9F861767AC663CEB92AF5 /* PicoDevices.swift */,
+				CC05A571EC62F3CE77BC59C3 /* PicoDirectClient.swift */,
+				F523AF77CEB998CBACDEC095 /* PicoProtocol.swift */,
+			);
+			path = Direct;
+			sourceTree = "<group>";
+		};
+		8A6AF025C582D5C94835CAE9 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				146DD6085CA8B58468B7C1BC /* AlarmsView.swift */,
+				062230CE28F86CD152752A0F /* ArrangeTilesView.swift */,
+				3F2F188275407DE6B252386D /* CompanionServerView.swift */,
+				F2D8255994962D5B0CA69F15 /* DashboardView.swift */,
+				E1A36D2D83EC1CCEA0DFB4B0 /* HistoryView.swift */,
+				A46AD45A4FAD8DBFD0E9A8A5 /* NetworkView.swift */,
+				1BBAD396338BCFE8D6A9C5DE /* RootView.swift */,
+				D75884CEEF2E758A299F3439 /* SettingsView.swift */,
+				A613C1AED17DF370ACFC8FD7 /* SetupView.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		A998653DE5914719E654BE5B /* CampvanDash */ = {
+			isa = PBXGroup;
+			children = (
+				F1015073AABFE9646DDAE965 /* App */,
+				56AB591B17D62CA7F4F49041 /* CarPlay */,
+				608D6B89E21185D132656F2D /* Direct */,
+				1D64A7D715AD40782FB73EB8 /* Model */,
+				BD7462A421255B4E02F817CF /* Resources */,
+				8A6AF025C582D5C94835CAE9 /* Views */,
+			);
+			path = CampvanDash;
+			sourceTree = "<group>";
+		};
+		BD7462A421255B4E02F817CF /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				4E3B80C4D612A2717A059B1C /* Assets.xcassets */,
+				FB1E45F3C150892EDDB04C6C /* CampvanDash-CarPlay.entitlements */,
+				34D1D2FB7CEF0198A3B85951 /* CampvanDash.entitlements */,
+				458E0016CD789A466E13C7D3 /* Info.plist */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		D377E78346DBB6B4B0FDC964 /* CampvanDashTests */ = {
+			isa = PBXGroup;
+			children = (
+				6A50EE5FCD57B07E87461E9E /* expected_decode.json */,
+				D8A44CF399195480C0036BDF /* make_expected.py */,
+				FF11F8C4B80EF8E4F9107D18 /* PicoDecoderTests.swift */,
+				E03A435442420C513D514422 /* TileLayoutTests.swift */,
+			);
+			path = CampvanDashTests;
+			sourceTree = "<group>";
+		};
+		E633D6BBDC7A0144C19F0627 /* fixtures */ = {
+			isa = PBXGroup;
+			children = (
+				EE87EF0A87D8D66A2F38042B /* pico_capture.json */,
+			);
+			path = fixtures;
+			sourceTree = "<group>";
+		};
+		F1015073AABFE9646DDAE965 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				5E44C8FB9FAC88A79E0E0D9D /* CampvanApp.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		F2E444A55883C1F52158AE6B /* tests */ = {
+			isa = PBXGroup;
+			children = (
+				E633D6BBDC7A0144C19F0627 /* fixtures */,
+			);
+			path = tests;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		1FC1C8D56F42C8B3B7A26B69 /* CampvanDash */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D16CF0EBE6CD6BF96001DDE8 /* Build configuration list for PBXNativeTarget "CampvanDash" */;
+			buildPhases = (
+				18908354048397CE7921FE2E /* Sources */,
+				8D125C4550155B1E1BA5AA35 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = CampvanDash;
+			packageProductDependencies = (
+			);
+			productName = CampvanDash;
+			productReference = A1495E258D958C51756A8FC3 /* CampvanDash.app */;
+			productType = "com.apple.product-type.application";
+		};
+		B2B9A27DDB47F5B1969037F2 /* CampvanDashTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A9AB8578F4947CB07F5E0A19 /* Build configuration list for PBXNativeTarget "CampvanDashTests" */;
+			buildPhases = (
+				C4E96E5FE0A3A7C1D4FFBD2B /* Sources */,
+				CBB909A58923D6A06BBB8882 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				3F0648656A7D364415044BD8 /* PBXTargetDependency */,
+			);
+			name = CampvanDashTests;
+			packageProductDependencies = (
+			);
+			productName = CampvanDashTests;
+			productReference = 386FF4CB76C674EF1E873291 /* CampvanDashTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		0BF711D03FB5D78D07E41832 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					1FC1C8D56F42C8B3B7A26B69 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
+					B2B9A27DDB47F5B1969037F2 = {
+						DevelopmentTeam = "";
+					};
+				};
+			};
+			buildConfigurationList = 2A1E8B92CF156E2B4B9587A1 /* Build configuration list for PBXProject "CampvanDash" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 4BB0F1FA20271C6E6742D59D;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 2CC1A1C513115E5A0D64A195 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				B2B9A27DDB47F5B1969037F2 /* CampvanDashTests */,
+				1FC1C8D56F42C8B3B7A26B69 /* CampvanDash */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		8D125C4550155B1E1BA5AA35 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				67351B5D06D249E03043544E /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CBB909A58923D6A06BBB8882 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7499BCF94FC791AF92030FCE /* expected_decode.json in Resources */,
+				30379FAA16EC11DDFD91D27B /* make_expected.py in Resources */,
+				BEDEFABCFB4A61702996FBCC /* pico_capture.json in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		18908354048397CE7921FE2E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				DFEC17A2117CFA457B0B3B80 /* AlarmsView.swift in Sources */,
+				2F9E9E3EDD683D76FC1760FD /* ArrangeTilesView.swift in Sources */,
+				FD6776A345B822146F897B4E /* CampvanApp.swift in Sources */,
+				18B37FF604C2CC8113ADAD4D /* CarPlaySceneDelegate.swift in Sources */,
+				34C748C5E2C0EDD3FD9C14F1 /* CompanionServerView.swift in Sources */,
+				706172A6D75D549D97049737 /* DashStore.swift in Sources */,
+				E6610462C6AD9A616B8A7E32 /* DashboardView.swift in Sources */,
+				64681813304F4D56BC368F7D /* Format.swift in Sources */,
+				64B6F8FD2BEEEBA5287DC9DE /* HistoryView.swift in Sources */,
+				EB0D879F6F746482BC758663 /* NetworkView.swift in Sources */,
+				E38F09530BC37044BECAC29E /* PicoDevices.swift in Sources */,
+				7709EB90E8AE8AA70034CE7D /* PicoDirectClient.swift in Sources */,
+				46D67DC1ADFF587127241A32 /* PicoProtocol.swift in Sources */,
+				4E5933E4141F47B705A13647 /* RootView.swift in Sources */,
+				FF56D733EB1FBACE96B8D6F8 /* ServerFinder.swift in Sources */,
+				B11D384A5189942F38411613 /* SettingsView.swift in Sources */,
+				84DA3F94BC8191C042284B4E /* SetupView.swift in Sources */,
+				843E9216ED7010B1171BE8E5 /* Snapshot.swift in Sources */,
+				5DF9D882132679F8D199DCE0 /* TileLayout.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C4E96E5FE0A3A7C1D4FFBD2B /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FD7CB082CAAF524F2D6B9EF7 /* PicoDecoderTests.swift in Sources */,
+				534DCC0BDFD4F65D9E18332F /* TileLayoutTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		3F0648656A7D364415044BD8 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 1FC1C8D56F42C8B3B7A26B69 /* CampvanDash */;
+			targetProxy = 2A90320B0AB1A5AF081CC9DA /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		2F8197495B7A45E2072ED92A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = "$(APP_ENTITLEMENTS)";
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				ENABLE_PREVIEWS = YES;
+				INFOPLIST_FILE = CampvanDash/Resources/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_ID)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		33E072DB2E3505A85566D93B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A6151498185E8544AA4DEEA2 /* Base.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		696B69203F82B0B4368EDA38 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = "$(APP_ENTITLEMENTS)";
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				ENABLE_PREVIEWS = YES;
+				INFOPLIST_FILE = CampvanDash/Resources/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_ID)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		7DD08778CBFCAD0A73D46771 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_ID).tests";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/CampvanDash.app/CampvanDash";
+			};
+			name = Release;
+		};
+		83D08DFC5325DF6501F25A9B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_ID).tests";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/CampvanDash.app/CampvanDash";
+			};
+			name = Debug;
+		};
+		8DB268CB0095A766446B9E87 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A6151498185E8544AA4DEEA2 /* Base.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		2A1E8B92CF156E2B4B9587A1 /* Build configuration list for PBXProject "CampvanDash" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				33E072DB2E3505A85566D93B /* Debug */,
+				8DB268CB0095A766446B9E87 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		A9AB8578F4947CB07F5E0A19 /* Build configuration list for PBXNativeTarget "CampvanDashTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				83D08DFC5325DF6501F25A9B /* Debug */,
+				7DD08778CBFCAD0A73D46771 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		D16CF0EBE6CD6BF96001DDE8 /* Build configuration list for PBXNativeTarget "CampvanDash" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				2F8197495B7A45E2072ED92A /* Debug */,
+				696B69203F82B0B4368EDA38 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 0BF711D03FB5D78D07E41832 /* Project object */;
+}

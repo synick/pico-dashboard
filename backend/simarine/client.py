@@ -9,6 +9,8 @@ Async Pico client.
 - Re-learns the device list every REDISCOVER_S, when broadcasts stall, and
   when the sensor-state layout no longer matches the known devices (the
   Pico's configuration was changed).
+- reconnect() retries straight away instead of waiting out the backoff
+  (the System screen's Reconnect button).
 
 Replay mode plays back a saved capture instead of talking to a Pico.
 """
@@ -30,6 +32,7 @@ from .devices import Device, assign_slots, decode_device, device_from_properties
 log = logging.getLogger(__name__)
 
 OFFLINE_AFTER_S = 15.0
+RECONNECT_WAIT_S = 20.0
 STALL_POKE_S = 20.0
 REDISCOVER_S = 600.0
 RECONNECT_WAIT_S = 20.0
@@ -386,6 +389,16 @@ class PicoClient:
             },
             **groups,
         }
+
+
+async def _wait(event: asyncio.Event, timeout: float) -> bool:
+    """Wait for `event` up to `timeout` s; True (and cleared) if it was set."""
+    try:
+        await asyncio.wait_for(event.wait(), timeout=timeout)
+    except asyncio.TimeoutError:
+        return False
+    event.clear()
+    return True
 
 
 class _UdpProtocol(asyncio.DatagramProtocol):

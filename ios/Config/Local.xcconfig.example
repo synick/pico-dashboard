@@ -1,0 +1,8 @@
+// Copy to Local.xcconfig (git-ignored) and fill in.
+// Team ID: developer.apple.com > Account > Membership details.
+DEVELOPMENT_TEAM = ABCDE12345
+BUNDLE_ID = com.yourname.campvandash
+// Bump for every TestFlight upload.
+CURRENT_PROJECT_VERSION = 1
+// Uncomment once Apple has approved the CarPlay driving-task entitlement:
+// APP_ENTITLEMENTS = CampvanDash/Resources/CampvanDash-CarPlay.entitlements

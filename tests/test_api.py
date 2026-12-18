@@ -14,6 +14,7 @@ def client(tmp_path_factory):
 
     os.environ["PICO_REPLAY_FILE"] = str(FIXTURE)
     os.environ["DATA_DIR"] = str(tmp_path_factory.mktemp("data"))
+    os.environ["MDNS_ADVERTISE"] = "false"
     import main
     importlib.reload(main)
     with TestClient(main.app) as c:
@@ -25,7 +26,8 @@ def client(tmp_path_factory):
 
 def test_health(client):
     body = client.get("/api/health").json()
-    assert body == {"ok": True, "online": True, "mode": "replay", "version": "dev"}
+    assert body == {"ok": True, "service": "campvan-dash", "online": True,
+                    "mode": "replay", "version": "dev"}
 
 
 def test_stats_has_every_screen(client):
@@ -96,12 +98,6 @@ def test_dashboard_served(client):
     assert r.status_code == 200 and "<html" in r.text
 
 
-def test_no_wan_switching(client):
-    assert client.get("/api/network/status").status_code == 404
-    assert client.post("/api/network/priority", json={"priority": ["lte"]}).status_code in (404, 405)
-    assert "/api/network" not in client.get("/").text
-
-
 def test_setup_flow_in_replay_mode(client):
     s = client.get("/api/setup").json()
     assert s["complete"] is False and s["mode"] == "replay" and s["ip_source"] == "replay"
@@ -142,6 +138,29 @@ def test_reconnect_in_replay_mode(client):
     assert body["ok"] is True and "Replay" in body["message"]
 
 
+def test_network_feed_switch_mock(client, monkeypatch):
+    from commands import network
+    monkeypatch.setattr(network, "MOCK_MODE", True)
+    st = client.get("/api/network/status").json()
+    assert st["mock"] is True and {f["id"] for f in st["feeds"]} == {"starlink", "wifi", "lte"}
+    d = client.post("/api/network/primary", json={"feed": "lte"}).json()
+    assert d["primary"] == "lte" and d["priority"][0] == "lte" and d["applying"] is True
+    r = client.post("/api/network/primary", json={"feed": "starlink"})
+    assert r.status_code == 409 and "still applying" in r.json()["detail"]
+    assert client.post("/api/network/primary", json={"feed": "5g"}).status_code == 400
+    monkeypatch.setattr(network, "_applying", None)
+    d = client.post("/api/network/priority", json={"priority": ["starlink", "wifi", "lte"]}).json()
+    assert d["priority"] == ["starlink", "wifi", "lte"]
+
+
+def test_network_off_feed_is_409(client, monkeypatch):
+    from commands import network
+    monkeypatch.setattr(network, "MOCK_MODE", True)
+    monkeypatch.setattr(network, "_mock_sources", [{"source": "WAN", "enable": True},
+                                                    {"source": "WIFIWAN", "enable": False},
+                                                    {"source": "LTE", "enable": True}])
+    r = client.post("/api/network/primary", json={"feed": "wifi"})
+    assert r.status_code == 409 and "turned off" in r.json()["detail"]
 def test_reconnect_messages(client, monkeypatch):
     import main
 

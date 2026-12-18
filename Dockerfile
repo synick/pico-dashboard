@@ -18,6 +18,7 @@ RUN pip install -r requirements.txt
 
 COPY main.py ./
 COPY backend ./backend
+COPY commands ./commands
 COPY frontend ./frontend
 COPY tools ./tools
 

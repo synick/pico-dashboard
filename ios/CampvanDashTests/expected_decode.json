@@ -1,0 +1,78 @@
+{
+ "device_count": 31,
+ "slots_used": 41,
+ "devices": {
+  "barometer.5": {
+   "name": "Barometer",
+   "pressure_mbar": 991.06,
+   "trend_mbar_h": 1.04
+  },
+  "current.10": {
+   "name": "Fridge",
+   "current_a": 0.0,
+   "charge_ah": -10886.139
+  },
+  "current.11": {
+   "name": "SCQ25T [0000] 2",
+   "current_a": 0.0,
+   "charge_ah": -491.114
+  },
+  "current.12": {
+   "name": "Solar Input",
+   "current_a": -0.02,
+   "charge_ah": 17487.845
+  },
+  "current.13": {
+   "name": "SCQ25T [0000] 4",
+   "current_a": -0.03,
+   "charge_ah": 17964.239
+  },
+  "voltage.14": {
+   "name": "SCQ25T [0000] 1",
+   "voltage_v": -0.02
+  },
+  "voltage.15": {
+   "name": "SCQ25T [0000] 2",
+   "voltage_v": -0.02
+  },
+  "voltage.16": {
+   "name": "SCQ25T [0000] 3",
+   "voltage_v": -0.02
+  },
+  "current.22": {
+   "name": "Main Power",
+   "current_a": -5.64,
+   "charge_ah": 804.833
+  },
+  "voltage.23": {
+   "name": "SC303 [0000] 1",
+   "voltage_v": 13.245
+  },
+  "voltage.24": {
+   "name": "SC303 [0000] 2",
+   "voltage_v": 0.0
+  },
+  "battery.28": {
+   "name": "Main",
+   "soc_pct": 91.7,
+   "remaining_ah": 181.67,
+   "current_a": -5.66,
+   "voltage_v": 13.245,
+   "power_w": -75.0,
+   "time_remaining_s": 78773,
+   "capacity_ah": 198.0,
+   "chemistry": "lifepo4"
+  },
+  "tank.29": {
+   "name": "TANK 1",
+   "level_pct": 86.6,
+   "volume_l": 39.0,
+   "capacity_l": 45.0,
+   "fluid": "fresh_water"
+  },
+  "temperature.30": {
+   "name": "Cabin",
+   "temp_c": 30.3
+  }
+ }
+}

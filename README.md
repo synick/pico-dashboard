@@ -3,8 +3,10 @@
 A live web dashboard for the **Simarine Pico** battery monitor. It runs in
 Docker on a Raspberry Pi (or any Linux machine) on the same network as the
 Pico, and shows everything the Pico's own display does in any browser: phone,
-tablet, laptop or a touchscreen kiosk. An [iPhone app](#iphone-and-carplay-app)
-shows the same readings on the phone and on CarPlay.
+tablet, laptop or a touchscreen kiosk. It can also switch the van's internet
+feed (Starlink, Wi-Fi, 4G) on a UMR Ultra router, and read an Enerdrive B-TEC
+battery's own BMS over Bluetooth. An [iPhone app](#iphone-app) shows the same
+readings on the phone and on CarPlay.
 
 ![pico-dash home screen](docs/dashboard-home.png)
 
@@ -400,12 +402,74 @@ keeps out of the repository.
 | `HISTORY_INTERVAL_S` / `HISTORY_DAYS` | 60 / 30 | Averaged sample interval, retention |
 | `WS_PUSH_INTERVAL` | 1.0 | Seconds between screen updates |
 | `PORT` | 8080 | |
+| `UMR_IP`, `UMR_PASSWORD` | | Internet feed switching on the UMR (see below); mock without a password |
+| `MDNS_ADVERTISE` | true | Announce `_campvan._tcp` over Bonjour so the iPhone app finds the server |
 | `BMS_RATED_AH` | empty | The Bluetooth battery's rated capacity, to show its health (full capacity ÷ rating) |
 | `BMS_PUSH_FROM` | `127.0.0.1,::1` | Addresses allowed to send battery readings (the Bluetooth bridge) |
 
 Default alarms (Pico unreachable, battery SoC < 20 %, battery < 12.0 V,
 fresh water < 15 %, waste > 85 %) are written to `alarms.json` the first time
 the device list is read. Change them on the Alarms screen.
+
+## Internet feed switching (UMR Ultra)
+
+The Home screen has an **Internet feed** tile: Starlink · Wi-Fi · 4G. Tapping
+one makes it the UMR's primary internet connection. The other two stay on as
+failover in the order they had, the same as dragging a connection to the top
+of **Internet → Internet Priority** in the UMR's own web portal. A feed that
+is off on the router (grey dot in the portal, e.g. Wi-Fi with no network set
+up) is greyed out and can't be picked: set it up and turn it on in the portal
+first, so a switch can never leave the van on a feed that isn't there.
+
+Each button shows the feed's live state, as on the portal's Internet page:
+**In use** (carrying the traffic), **Standby** (connected, ready for failover),
+**Connecting…**, **No connection** / **Not connected** (e.g. no saved Wi-Fi in
+range), or for 4G **No SIM** / **SIM PIN needed**.
+
+**Switching restarts the router's network.** The UMR applies a new order by
+restarting its networking, so everything on its Wi-Fi (phones, and this screen
+if it's on that Wi-Fi) drops off for up to a minute. The UMR portal does the
+same. So every switch takes two taps: the first says what will happen (and, for
+a feed with no connection, that the router would stay on the feed in use), a
+second tap within 8 s switches.
+
+While the Wi-Fi is down nothing from the server can reach the screen, so the
+countdown ("Back in about 42 s") runs in the page itself, every request has a
+short timeout, and the page tries the server every 3 s. Meanwhile the server
+watches the router on its own (every 2 s) to see it drop out and come back.
+When the screen is back online it shows "Switched to 4G", "The switch didn't
+take" if the router still has the old feed first, or an error if the router
+hasn't come back after 3 minutes. Further switches are refused (409) until the
+router is back. If the first feed
+in line isn't connected, the status line says which feed the router is really
+using. The tile re-reads the router every 15 s, so changes made in the portal or
+the UniFi app show up too.
+
+Set in `.env`:
+
+| Variable | Default | |
+|---|---|---|
+| `UMR_IP` | `192.168.1.1` | The router (the van's gateway) |
+| `UMR_PASSWORD` | | The password you type on the UMR Local Portal (`https://<UMR_IP>`). There is no username to set |
+| `UMR_MOCK_MODE` | `auto` | `auto` = mock until a password is set; `true` forces mock |
+| `UMR_LABEL_WAN` | `Starlink` | Name shown for the router's Ethernet WAN port |
+| `UMR_VERIFY_TLS` | `false` | The UMR's certificate is self-signed |
+
+How it talks to the router (from the portal's own web app): HTTPS JSON-RPC
+over ubus. `POST /ubus/call/session` `login` returns a session (the portal always sends the fixed username `ui` with the password, and so does campvan-dash);
+`POST /ubus/call/uimqtt` with `Authorization: Bearer <session>` calls
+`GetDeviceStatus` (live state: `inet_source.lan` / `.wifi` / `.lte` = `active`,
+`connected`, `disconnected`, `searching` …), `ShadowReadLocal {"shadow": "networks"}` (reply wrapped in `data`)
+and `ShadowWriteLocal` with section
+`network_source`: an ordered list of `{"source": "WAN" | "WIFIWAN" | "LTE",
+"enable": bool}`, first = primary. Nothing else on the router is changed.
+Starlink is assumed to be plugged into the Ethernet WAN port; Wi-Fi is the
+UMR's Wi-Fi WAN (e.g. a campsite hotspot), 4G its built-in modem. The UMR has
+no SSH, so the old SSH/EdgeOS settings (`UMR_USER`, `UMR_SSH_KEY`,
+`WAN_IFACE_*`, `UMR_LB_GROUP`) are gone.
+
+API: `GET /api/network/status`, `POST /api/network/primary {"feed": "starlink"}`,
+`POST /api/network/priority {"priority": ["lte", "starlink", "wifi"]}`.
 
 ## Kiosk display
 
@@ -418,47 +482,12 @@ chromium-browser --kiosk --noerrdialogs --disable-infobars \
 
 `--autoplay-policy` lets alarm beeps play without a first tap on the screen.
 
-## iPhone and CarPlay app
+## iPhone app
 
-`ios/` holds a small iPhone app, Pico Dash, that reads a running pico-dash
-dashboard (it doesn't talk to the Pico itself). It updates every 2 seconds.
-
-<p align="center">
-  <img src="docs/ios-app.png" alt="The Pico Dash iPhone app showing battery, tank and power readings" width="260">
-</p>
-
-- **On the phone:** battery (charge, voltage, current, power, time to your
-  Pico's reserve or to full), tanks, the current sensors you've named, cabin
-  temperature and air pressure with its trend.
-- **On CarPlay:** Battery, Tanks and Power tabs with the same readings.
-  CarPlay apps can only use Apple's standard screen layouts, so these are
-  labelled values, not the web dashboard.
-- If the dashboard can't be reached, it keeps the last readings and says so.
-
-To use it, open the app and type the address you open pico-dash at in a
-browser, for example `http://raspberrypi.local:8080`. The phone has to be on
-the same Wi-Fi as the dashboard. iOS asks once for permission to use the
-local network: say Allow.
-
-**Build it** (needs a Mac with Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen)):
-
-```
-cd ios
-xcodegen generate
-open PicoDash.xcodeproj
-```
-
-Choose your team under Signing & Capabilities, then run it on your iPhone.
-To see the CarPlay screens without a car, run it in the iOS Simulator and
-choose I/O > External Displays > CarPlay. The tests (Product > Test in Xcode)
-check what each CarPlay tab shows in the normal, offline and not-connected
-cases, and that it stays within CarPlay's limits.
-
-**In a real car**, CarPlay only shows apps that Apple has granted the CarPlay
-*driving task* entitlement (`com.apple.developer.carplay-driving-task`, in
-`ios/PicoDash/PicoDash.entitlements`). Request it for your developer account
-at [developer.apple.com/carplay](https://developer.apple.com/carplay/) before
-building for the car. The phone screens work without it.
+`ios/` holds a native iPhone app (and a CarPlay screen) for this server: see
+[ios/README.md](ios/README.md). On first launch it finds the server by
+itself, from the Bonjour announcement or by asking each address on the Wi-Fi
+network for `/api/health`.
 
 ## Layout
 
@@ -472,6 +501,8 @@ backend/metrics.py          flattened readings for history and alarms
 backend/history.py          SQLite history with bucketed queries
 backend/alarms.py           Pico-style alarm rules and state
 backend/settings.py         first-run setup: chosen Pico, screen checks
+backend/discovery.py        Bonjour announcement for the iPhone app
+commands/network.py         UMR internet feed switching (ubus JSON-RPC, mock)
 frontend/templates/dashboard.html  the whole UI, no build step, no CDN
 tools/discover_pico.py      command-line discovery and decode
 deploy/update.sh            pull from GitHub, rebuild and restart
@@ -479,7 +510,7 @@ deploy/install-auto-update.sh  daily update timer (systemd)
 deploy/windows/             Windows 11 setup: WSL2 + Docker Engine
 deploy/windows/bms-bridge/  Windows Bluetooth bridge for the battery's own BMS
 backend/bms.py              battery BMS frames (Topband / Enerdrive B-TEC)
-tests/                      protocol, devices, alarms, history, setup, API
+tests/                      protocol, devices, alarms, history, setup, API, router
 docs/                       screenshots
 ios/                        iPhone and CarPlay app (SwiftUI; XcodeGen project.yml)
 ```

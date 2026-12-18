@@ -7,6 +7,8 @@
 # broadcasts on port 43210, which a bridged container never receives.
 # On Docker Desktop (Mac/Windows) host networking does not reach the real
 # LAN, so use replay mode there, or run natively with `python main.py`.
+# On Windows 11, Docker Engine in WSL2 with mirrored networking does work:
+# see deploy/windows/ and the README.
 services:
   pico-dash:
     build:

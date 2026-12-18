@@ -3,7 +3,7 @@ pico-dash: a web replica of the Simarine Pico display, fed over Wi-Fi.
 
 Endpoints:
   GET  /                          dashboard (single page)
-  GET  /api/health                liveness + Pico online flag
+  GET  /api/health                liveness + Pico online flag (the app's scan target)
   GET  /api/stats                 full snapshot: devices, readings, alarms
   GET  /api/devices               device list learned from the Pico
   GET  /api/metrics               every numeric reading, flattened
@@ -12,6 +12,9 @@ Endpoints:
   PUT  /api/alarms                replace alarm rules
   POST /api/alarms/{id}/snooze    ?minutes=5|30
   POST /api/alarms/{id}/dismiss
+  GET  /api/network/status        UMR internet feeds and their priority
+  POST /api/network/primary       make one feed primary (others stay failover)
+  POST /api/network/priority      set the whole feed order
   GET  /api/setup                 first-run setup state + Picos heard
   POST /api/setup/test            {ip}: read a Pico's device list, change nothing
   POST /api/setup/pico            {ip}: use this Pico ("" = first one heard)
@@ -42,11 +45,14 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from backend.alarms import AlarmEngine
+from backend.discovery import Advertiser
 from backend.bms import BmsStore, slug
 from backend.history import History
 from backend.metrics import flatten
 from backend.settings import CHECK_SCREENS, Settings, valid_pico_ip
 from backend.simarine import PicoClient
+from commands import network
+from commands.network import Conflict, UmrError, get_wan_status, set_primary, set_wan_priority
 from backend.simarine.protocol import ProtocolError
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"),
@@ -57,6 +63,9 @@ BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = Path(os.getenv("DATA_DIR", BASE_DIR / "data"))
 WS_PUSH_INTERVAL = float(os.getenv("WS_PUSH_INTERVAL", "1.0"))
 APP_VERSION = os.getenv("APP_VERSION", "dev")
+PORT = int(os.getenv("PORT", "8080"))
+# Announce the server over Bonjour so the iPhone app finds it on its own.
+MDNS_ADVERTISE = os.getenv("MDNS_ADVERTISE", "true").lower() not in ("0", "false", "no")
 
 pico = PicoClient(
     ip=os.getenv("PICO_IP", ""),
@@ -68,6 +77,7 @@ history = History(DATA_DIR / "history.db",
                   interval_s=float(os.getenv("HISTORY_INTERVAL_S", "60")),
                   keep_days=float(os.getenv("HISTORY_DAYS", "30")))
 alarms = AlarmEngine(DATA_DIR / "alarms.json")
+advertiser = Advertiser(PORT, APP_VERSION)
 settings = Settings(DATA_DIR / "settings.json")
 ENV_PICO_IP = os.getenv("PICO_IP", "")
 bms = BmsStore(rated_ah=float(os.getenv("BMS_RATED_AH")) if os.getenv("BMS_RATED_AH") else None)
@@ -128,6 +138,8 @@ async def lifespan(app: FastAPI):
     if settings.pico_ip and not pico.replay_file:
         pico.set_ip(settings.pico_ip)       # chosen in setup: wins over PICO_IP
     await pico.start()
+    if MDNS_ADVERTISE:
+        await advertiser.start()
     tasks = [asyncio.create_task(_tick_loop()), asyncio.create_task(_broadcast_loop())]
     log.info("pico-dash started (data in %s)", DATA_DIR)
     try:
@@ -135,7 +147,9 @@ async def lifespan(app: FastAPI):
     finally:
         for t in tasks:
             t.cancel()
+        await advertiser.stop()
         await pico.stop()
+        await network.close()
 
 
 app = FastAPI(title="pico-dash", lifespan=lifespan)
@@ -150,7 +164,8 @@ async def index():
 
 @app.get("/api/health")
 async def api_health():
-    return {"ok": True, "online": pico.online, "mode": "replay" if pico.replay_file else "live",
+    # "service" lets the iPhone app recognise this server when it scans.
+    return {"ok": True, "service": "campvan-dash", "online": pico.online, "mode": "replay" if pico.replay_file else "live",
             "version": APP_VERSION}
 
 
@@ -311,6 +326,41 @@ class ScreenCheck(BaseModel):
     ok: bool
 
 
+@app.get("/api/network/status")
+async def api_network_status():
+    return await get_wan_status()
+
+
+class PriorityRequest(BaseModel):
+    priority: list[str]
+
+
+class PrimaryRequest(BaseModel):
+    feed: str
+
+
+@app.post("/api/network/primary")
+async def api_set_primary(body: PrimaryRequest):
+    try:
+        return await set_primary(body.feed)
+    except Conflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except UmrError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+
+
+@app.post("/api/network/priority")
+async def api_set_priority(body: PriorityRequest):
+    try:
+        return await set_wan_priority(body.priority)
+    except Conflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except UmrError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
 @app.post("/api/setup/check")
 async def api_setup_check(body: ScreenCheck):
     try:
@@ -396,5 +446,5 @@ async def websocket_endpoint(ws: WebSocket):
 
 
 if __name__ == "__main__":
-    uvicorn.run("main:app", host="0.0.0.0", port=int(os.getenv("PORT", "8080")),
+    uvicorn.run("main:app", host="0.0.0.0", port=PORT,
                 log_level="info")

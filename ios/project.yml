@@ -1,59 +1,70 @@
-name: PicoDash
+name: CampvanDash
 options:
-  bundleIdPrefix: io.github.synick
+  bundleIdPrefix: com.example
   deploymentTarget:
     iOS: "17.0"
   createIntermediateGroups: true
-settings:
-  base:
-    SWIFT_VERSION: "6.0"
-    MARKETING_VERSION: "1.0"
-    CURRENT_PROJECT_VERSION: "1"
+configFiles:
+  Debug: Config/Base.xcconfig
+  Release: Config/Base.xcconfig
 targets:
-  PicoDashTests:
+  CampvanDashTests:
     type: bundle.unit-test
     platform: iOS
-    sources: [PicoDashTests]
+    sources:
+      - CampvanDashTests
+      - path: ../tests/fixtures/pico_capture.json
+        buildPhase: resources
     dependencies:
-      - target: PicoDash
+      - target: CampvanDash
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
-        PRODUCT_BUNDLE_IDENTIFIER: io.github.synick.picodash.tests
-        TEST_HOST: $(BUILT_PRODUCTS_DIR)/PicoDash.app/PicoDash
-        BUNDLE_LOADER: $(TEST_HOST)
-  PicoDash:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(BUNDLE_ID).tests"
+        SWIFT_VERSION: "5.0"
+  CampvanDash:
     type: application
     platform: iOS
-    sources: [PicoDash]
+    sources:
+      - CampvanDash
     scheme:
-      testTargets: [PicoDashTests]
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: io.github.synick.picodash
-        CODE_SIGN_ENTITLEMENTS: PicoDash/PicoDash.entitlements
-        # Phones: the CarPlay entitlement only signs once Apple has granted it
-        # to your team (a free Personal Team never gets it). Build with
-        # CARPLAY_ENTITLEMENTS=PicoDash/PicoDash.entitlements once it has been.
-        "CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]": $(CARPLAY_ENTITLEMENTS)
-        CARPLAY_ENTITLEMENTS: ""
-        CODE_SIGN_STYLE: Automatic
-        TARGETED_DEVICE_FAMILY: "1"
-        GENERATE_INFOPLIST_FILE: NO
-        INFOPLIST_FILE: PicoDash/Info.plist
+      testTargets:
+        - CampvanDashTests
     info:
-      path: PicoDash/Info.plist
+      path: CampvanDash/Resources/Info.plist
       properties:
-        CFBundleDisplayName: Pico Dash
+        CFBundleDisplayName: Campvan
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
-        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
-        # The dashboard runs on your own network (e.g. a Raspberry Pi), over plain http.
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        ITSAppUsesNonExemptEncryption: false
+        NSLocalNetworkUsageDescription: Campvan finds and reads your van's dashboard server on the local network.
+        NSBonjourServices:
+          - _campvan._tcp
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
-        NSLocalNetworkUsageDescription: Pico Dash reads your battery, tanks and sensors from the pico-dash dashboard on your local network.
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: true
           UISceneConfigurations:
             CPTemplateApplicationSceneSessionRoleApplication:
               - UISceneConfigurationName: CarPlay
-                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).CarPlaySceneDelegate
+                UISceneDelegateClassName: "$(PRODUCT_MODULE_NAME).CarPlaySceneDelegate"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(BUNDLE_ID)"
+        CODE_SIGN_ENTITLEMENTS: "$(APP_ENTITLEMENTS)"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_PREVIEWS: YES

@@ -30,3 +30,11 @@ def state(capture):
     from backend.simarine import protocol as p
 
     return p.parse_properties(p.parse_frame(bytes.fromhex(capture["sensor_state_packets"][0])).payload).values
+
+
+@pytest.fixture(autouse=True)
+def _fresh_router_state(monkeypatch):
+    """Each test starts with no switch in progress and the default mock list."""
+    from commands import network
+    monkeypatch.setattr(network, "_applying", None)
+    monkeypatch.setattr(network, "_mock_sources", [dict(s) for s in network._mock_sources])

@@ -1,0 +1,14 @@
+// Shared build settings. Put your own team and bundle id in Local.xcconfig
+// (git-ignored); copy Local.xcconfig.example to start.
+MARKETING_VERSION = 1.0
+CURRENT_PROJECT_VERSION = 1
+BUNDLE_ID = com.example.campvandash
+DEVELOPMENT_TEAM =
+
+// CarPlay needs Apple's driving-task entitlement. The simulator accepts it
+// without approval; for devices and TestFlight, set APP_ENTITLEMENTS to the
+// CarPlay file in Local.xcconfig once Apple has granted it, or signing fails.
+APP_ENTITLEMENTS = CampvanDash/Resources/CampvanDash.entitlements
+APP_ENTITLEMENTS[sdk=iphonesimulator*] = CampvanDash/Resources/CampvanDash-CarPlay.entitlements
+
+#include? "Local.xcconfig"
