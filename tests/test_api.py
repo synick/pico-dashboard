@@ -161,3 +161,28 @@ def test_reconnect_messages(client, monkeypatch):
     monkeypatch.setattr(main.pico, "reconnect", no_route)
     body = client.post("/api/pico/reconnect").json()
     assert body["ok"] is False and "10.0.0.9" in body["message"] and "same Wi-Fi" in body["message"]
+
+
+def test_bms_push(client, monkeypatch):
+    import main
+    from test_bms import CHUNKS
+
+    body = {"id": "house", "name": "House battery", "chunks": [c.hex() for c in CHUNKS]}
+    # only the bridge on this machine may push
+    assert client.post("/api/bms", json=body).status_code == 403
+
+    monkeypatch.setattr(main, "BMS_PUSH_FROM", {"testclient"})
+    r = client.post("/api/bms", json=body).json()
+    assert r == {"ok": True, "id": "house", "soc_pct": 77, "voltage_v": 13.2}
+    assert client.post("/api/bms", json={"id": "house", "chunks": ["zz"]}).status_code == 400
+    assert client.post("/api/bms", json={"id": "house", "chunks": ["30" * 600]}).status_code == 413
+
+    deadline = time.time() + 3
+    while time.time() < deadline and not client.get("/api/stats").json().get("bms"):
+        time.sleep(0.2)
+    b = client.get("/api/stats").json()["bms"][0]
+    assert b["name"] == "House battery" and b["online"] and b["cells_v"] == [3.317, 3.323, 3.32, 3.317]
+    metrics = client.get("/api/metrics").json()
+    assert metrics["bms.house.soc_pct"]["value"] == 77
+    assert metrics["bms.house.cell_delta_mv"]["unit"] == "mV"
+    assert metrics["bms.house.problems"]["value"] == 0

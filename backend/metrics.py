@@ -17,6 +17,15 @@ METRIC_FIELDS: dict[str, dict[str, tuple[str, str]]] = {
 }
 
 
+BMS_FIELDS: dict[str, tuple[str, str]] = {
+    "soc_pct": ("state of charge (BMS)", "%"), "voltage_v": ("voltage (BMS)", "V"),
+    "current_a": ("current (BMS)", "A"), "temp_c": ("battery temperature", "°C"),
+    "cell_min_v": ("lowest cell", "V"), "cell_max_v": ("highest cell", "V"),
+    "cell_delta_mv": ("cell imbalance", "mV"), "full_ah": ("full capacity", "Ah"),
+    "health_pct": ("health", "%"),
+}
+
+
 def flatten(snapshot: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """{metric_key: {"value", "label", "unit"}} for every numeric reading."""
     out: dict[str, dict[str, Any]] = {}
@@ -33,4 +42,17 @@ def flatten(snapshot: dict[str, Any]) -> dict[str, dict[str, Any]]:
         out["pico.supply_v"] = {"value": float(supply), "label": "Pico supply", "unit": "V"}
     out["pico.online"] = {"value": 1.0 if snapshot.get("online") else 0.0,
                           "label": "Pico online", "unit": ""}
+    # The battery's own BMS, over Bluetooth (only while its readings are fresh).
+    for b in snapshot.get("bms", []):
+        out[f"{b['key']}.online"] = {"value": 1.0 if b.get("online") else 0.0,
+                                     "label": f"{b['name']} Bluetooth online", "unit": ""}
+        if not b.get("online"):
+            continue
+        for fname, (flabel, unit) in BMS_FIELDS.items():
+            val = b.get(fname)
+            if isinstance(val, (int, float)):
+                out[f"{b['key']}.{fname}"] = {"value": float(val),
+                                              "label": f"{b['name']} {flabel}", "unit": unit}
+        out[f"{b['key']}.problems"] = {"value": float(len(b.get("problems") or [])),
+                                       "label": f"{b['name']} BMS alarms active", "unit": ""}
     return out

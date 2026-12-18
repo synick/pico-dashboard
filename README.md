@@ -120,6 +120,10 @@ sensor, with the Pico on a router's network.
 - First-run setup in the browser: finding the Pico and checking each screen.
 - 30 days of history for every reading, and alarms with sound.
 - Any number of browsers at once, alongside the Simarine app.
+- Optionally, the battery's own BMS over Bluetooth (Enerdrive B-TEC and
+  other Topband batteries): cell voltages, temperature, cycles, capacity and
+  protection alarms, beside the Pico's readings. See
+  [Battery over Bluetooth](#battery-over-bluetooth).
 
 **Untested** (should work, but no hardware here to prove it)
 
@@ -306,6 +310,47 @@ update over changes you made to the code, and waits for the new version to
 answer before it says it's done. The System screen shows the version that's
 running. The daily update's log: `journalctl -u pico-dash-update`.
 
+### Battery over Bluetooth
+
+Some lithium batteries report on themselves over Bluetooth: Enerdrive B-TEC
+and others with a **Topband BMS** (they advertise service `FFE0`). pico-dash
+can show those readings next to the Pico's: each cell's voltage and the
+imbalance between them, battery temperature, charge cycles, full capacity
+(and health, if you set `BMS_RATED_AH`), and the battery's protection alarms
+(too hot or cold to charge, overcurrent, over/undervoltage). They are kept in
+history and can have alarms like any other reading.
+
+The dashboard doesn't use Bluetooth itself (Docker on Windows can't reach
+it), so a small **bridge** on the same machine reads the battery and passes
+the readings on. On Windows, in a copy of this repo:
+
+1. Close the battery's phone app (the battery takes one connection at a
+   time), then find its address:
+
+   ```powershell
+   Set-ExecutionPolicy -Scope Process Bypass
+   .\deploy\windows\bms-bridge\install-bms-bridge.ps1 -Scan
+   ```
+
+2. In an **administrator** PowerShell, install the bridge with that address:
+
+   ```powershell
+   .\deploy\windows\bms-bridge\install-bms-bridge.ps1 -Address 11:22:33:44:55:66 -Name "House battery"
+   ```
+
+It runs from boot, reads the battery every 30 s (connect, listen a few
+seconds, disconnect, so the phone app can still get in), and logs to
+`%LOCALAPPDATA%\pico-dash\bms-bridge.log`. The readings appear on the
+Batteries screen, and the System screen shows whether the bridge is getting
+through. Remove it with `-Remove`.
+
+The battery's address stays on that machine (it's only passed to the
+scheduled task). The dashboard accepts readings only from the machine it
+runs on (`BMS_PUSH_FROM`). Decoding follows the Topband driver in
+[aiobmsble](https://github.com/patman15/aiobmsble) (Apache-2.0), checked
+against an Enerdrive B-TEC battery; other Topband batteries should work but
+are untested.
+
 ### Natively (development)
 
 ```bash
@@ -355,6 +400,8 @@ keeps out of the repository.
 | `HISTORY_INTERVAL_S` / `HISTORY_DAYS` | 60 / 30 | Averaged sample interval, retention |
 | `WS_PUSH_INTERVAL` | 1.0 | Seconds between screen updates |
 | `PORT` | 8080 | |
+| `BMS_RATED_AH` | empty | The Bluetooth battery's rated capacity, to show its health (full capacity ÷ rating) |
+| `BMS_PUSH_FROM` | `127.0.0.1,::1` | Addresses allowed to send battery readings (the Bluetooth bridge) |
 
 Default alarms (Pico unreachable, battery SoC < 20 %, battery < 12.0 V,
 fresh water < 15 %, waste > 85 %) are written to `alarms.json` the first time
@@ -430,6 +477,8 @@ tools/discover_pico.py      command-line discovery and decode
 deploy/update.sh            pull from GitHub, rebuild and restart
 deploy/install-auto-update.sh  daily update timer (systemd)
 deploy/windows/             Windows 11 setup: WSL2 + Docker Engine
+deploy/windows/bms-bridge/  Windows Bluetooth bridge for the battery's own BMS
+backend/bms.py              battery BMS frames (Topband / Enerdrive B-TEC)
 tests/                      protocol, devices, alarms, history, setup, API
 docs/                       screenshots
 ios/                        iPhone and CarPlay app (SwiftUI; XcodeGen project.yml)

@@ -75,6 +75,12 @@ main { flex: 1; overflow-y: auto; padding: 0 var(--gap) var(--gap); }
 .cur .a, .cur .w { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
 .cbar { grid-column: 1 / -1; height: 6px; background: var(--surface2); border-radius: 99px; position: relative; }
 .cbar span { position: absolute; top: 0; bottom: 0; border-radius: 99px; }
+.cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; margin: 6px 0; }
+.cell { background: var(--surface2); border-radius: 8px; padding: 6px 8px; font-variant-numeric: tabular-nums; }
+.cell .n { font-size: .68rem; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; }
+.cell .v { font-weight: 600; }
+.tile.stale { opacity: .6; }
+.cell.lo { box-shadow: inset 0 -3px 0 var(--blue); } .cell.hi { box-shadow: inset 0 -3px 0 var(--orange); }
 .cbar::after { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--dim); }
 
 /* charts */
@@ -401,6 +407,34 @@ let baroHours = BARO_RANGES.includes(+new URLSearchParams(location.search).get("
   ? +new URLSearchParams(location.search).get("baro") : 3;
 const solarRe = /solar|pv|panel/i, mainRe = /main|load|house/i;
 
+// The battery's own BMS, read over Bluetooth by a bridge (backend/bms.py).
+function bmsTile(b) {
+  const head = `<div class="lbl">${esc(b.name)} · from the battery itself (Bluetooth)</div>`;
+  if (b.soc_pct == null) return `<div class="tile full">${head}<div class="muted">${b.error
+    ? "No reading yet: " + esc(b.error) : "Waiting for the first reading from the Bluetooth bridge…"}</div></div>`;
+  const stale = !b.online, cells = b.cells_v || [];
+  const imb = b.cell_delta_mv, imbCls = imb == null ? "" : imb < 20 ? "c-green" : imb < 50 ? "c-yellow" : "c-red";
+  const lo = Math.min(...cells), hi = Math.max(...cells);
+  const probs = b.problems || [];
+  return `<div class="tile full${stale ? " stale" : ""}">${head}<div class="row">
+    ${kv("State of charge", num(b.soc_pct, 0) + " %", socColour(b.soc_pct) === "red" ? "c-red" : "")}
+    ${kv("Voltage", num(b.voltage_v, 2) + " V")}
+    ${kv("Current", signed(b.current_a) + " A", (b.current_a ?? 0) >= 0 ? "c-green" : "c-orange")}
+    ${kv("Power", signed(b.power_w, 0) + " W")}
+    ${kv("Temperature", num(b.temp_c, 1) + " °C", b.temp_c >= 45 || b.temp_c <= 2 ? "c-red" : "")}
+    ${kv("Remaining", num(b.remaining_ah, 1) + " Ah")}
+    ${kv("Full capacity", num(b.full_ah, 1) + " Ah")}
+    ${b.health_pct != null ? kv("Health", num(b.health_pct, 0) + " %", b.health_pct < 80 ? "c-yellow" : "c-green") : ""}
+    ${kv("Cycles", esc(b.cycles ?? "—"))}</div>
+    ${cells.length ? `<div class="lbl" style="margin-top:10px">Cells · imbalance <span class="${imbCls}">${num(imb, 0)} mV</span></div>
+    <div class="cells">${cells.map((v, i) => `<div class="cell${cells.length > 1 && v === lo ? " lo" : ""}${cells.length > 1 && v === hi ? " hi" : ""}">
+      <div class="n">Cell ${i + 1}</div><div class="v">${num(v, 3)} V</div></div>`).join("")}</div>` : ""}
+    <div class="${probs.length ? "c-red" : "c-green"}">${probs.length ? "Battery protection: " + probs.map(esc).join(", ") : "No battery protection alarms"}</div>
+    <div class="muted">${stale ? "Old reading: " : "Read "}${b.age_s == null ? "—" : fmtAge(b.age_s)} ago${b.error ? " · last try: " + esc(b.error) : ""}</div>
+    ${chartSlot("ch-bms-t-" + b.id, b.key + ".temp_c", 24, "var(--orange)", "°C")}</div>`;
+}
+const fmtAge = s => s < 90 ? Math.round(s) + " s" : s < 5400 ? Math.round(s / 60) + " min" : Math.round(s / 3600) + " h";
+
 function batteryTile(b, full) {
   const soc = clamp(b.soc_pct ?? 0, 0, 100), col = socColour(soc);
   const pico = b.time_remaining_source === "pico";
@@ -486,8 +520,9 @@ const R = {
     return h;
   },
   batteries() {
-    const l = S.batteries || [];
-    return l.length ? l.map(b => batteryTile(b, true)).join("") : `<div class="tile full empty">No batteries configured</div>`;
+    const l = S.batteries || [], m = S.bms || [];
+    if (!l.length && !m.length) return `<div class="tile full empty">No batteries configured</div>`;
+    return l.map(b => batteryTile(b, true)).join("") + m.map(bmsTile).join("");
   },
   tanks() {
     const l = S.tanks || [];
@@ -582,6 +617,7 @@ const R = {
       ${kv("Clock offset", skew == null ? "—" : signed(skew, 0) + " s")}
       ${kv("Settings changed", p.settings_changed_utc ? new Date(p.settings_changed_utc * 1000).toLocaleString() : "—")}
       ${kv("Barograph", S.barograph ? `${S.barograph.samples} samples, ${num(S.barograph.hours, 0)} h` : "not heard yet")}</div></div>
+      ${bmsSystemTile()}
       <div class="tile"><div class="lbl">Dashboard</div><div class="row">${kv("Version", esc(S.version || "—"))}</div>
       <div class="muted">Updates come from GitHub: deploy/update.sh, or daily with the auto-update timer.</div></div>`;
     const all = ["batteries", "tanks", "temperatures", "barometers", "inclinometers", "currents", "voltages", "resistive", "unknown"]
@@ -947,6 +983,20 @@ async function saveRules() {
   if (r.ok) setTimeout(loadRules, 300);
 }
 document.addEventListener("focusin", e => { if (e.target.closest("#rules-editor")) editing = true; });
+
+// ── Bluetooth battery bridge status (System screen) ────────────────────────
+function bmsSystemTile() {
+  const m = S.bms || [];
+  if (!m.length) return `<div class="tile"><div class="lbl">Battery Bluetooth</div>
+    <div class="muted">No Bluetooth battery bridge has sent anything. To read a battery's own BMS
+    (Enerdrive B-TEC and other Topband batteries), see deploy/windows/bms-bridge in the README.</div></div>`;
+  return m.map(b => `<div class="tile"><div class="lbl">Battery Bluetooth · ${esc(b.name)}</div><div class="row">
+    ${kv("Status", b.online ? "Reading" : "No recent reading", b.online ? "c-green" : "c-red")}
+    ${kv("Last reading", b.age_s == null ? "—" : fmtAge(b.age_s) + " ago")}
+    ${kv("Bridge last seen", b.last_push_ago == null ? "—" : fmtAge(b.last_push_ago) + " ago")}
+    ${kv("Readings", b.readings ?? 0)}${b.address ? kv("Address", esc(b.address)) : ""}</div>
+    ${b.error ? `<div class="c-red">${esc(b.error)}</div>` : ""}</div>`).join("");
+}
 
 // ── Pico reconnect (System screen) ─────────────────────────────────────────
 let reconnectBusy = false, reconnectText = "", reconnectOk = null;

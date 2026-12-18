@@ -18,6 +18,7 @@ Endpoints:
   POST /api/setup/check           {screen, ok}: a screen matched the Pico (or not)
   POST /api/setup/reread          re-read the device list (after renaming on the Pico)
   POST /api/pico/reconnect        retry the Pico now and say how it went
+  POST /api/bms                   a Bluetooth bridge's battery reading (local only)
   POST /api/setup/complete | /restart
   WS   /ws                        pushes the snapshot every WS_PUSH_INTERVAL
 """
@@ -36,11 +37,12 @@ from dotenv import load_dotenv
 load_dotenv()
 
 import uvicorn
-from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from backend.alarms import AlarmEngine
+from backend.bms import BmsStore, slug
 from backend.history import History
 from backend.metrics import flatten
 from backend.settings import CHECK_SCREENS, Settings, valid_pico_ip
@@ -68,6 +70,9 @@ history = History(DATA_DIR / "history.db",
 alarms = AlarmEngine(DATA_DIR / "alarms.json")
 settings = Settings(DATA_DIR / "settings.json")
 ENV_PICO_IP = os.getenv("PICO_IP", "")
+bms = BmsStore(rated_ah=float(os.getenv("BMS_RATED_AH")) if os.getenv("BMS_RATED_AH") else None)
+# Who may push battery readings: the bridge runs on the same machine.
+BMS_PUSH_FROM = {h.strip() for h in os.getenv("BMS_PUSH_FROM", "127.0.0.1,::1").split(",") if h.strip()}
 
 _latest: dict[str, Any] = {}
 _ws_clients: set[WebSocket] = set()
@@ -83,12 +88,15 @@ async def _tick_loop() -> None:
     while True:
         try:
             snap = pico.snapshot()
+            snap["bms"] = bms.snapshot()
             metrics = flatten(snap)
             if pico.devices:
                 alarms.ensure_defaults(snap)
             alarms.evaluate(metrics)
             if snap["online"]:
                 history.add(metrics)
+            else:   # the battery's own readings don't depend on the Pico
+                history.add({k: v for k, v in metrics.items() if k.startswith("bms.")})
             await history.maybe_flush()
             snap["alarms"] = alarms.active(metrics)
             snap["version"] = APP_VERSION
@@ -158,7 +166,7 @@ async def api_devices():
 
 @app.get("/api/metrics")
 async def api_metrics():
-    return flatten(pico.snapshot())
+    return flatten({**pico.snapshot(), "bms": bms.snapshot()})
 
 
 def _bucket(pts: list[tuple[float, float]], hours: float, points: int) -> list[list[float]]:
@@ -333,6 +341,32 @@ async def api_pico_reconnect():
     exc = r.get("exception") or OSError(r["error"])
     return {"ok": False, "message": f"The Pico at {r['ip']} didn't answer ({r['error']}). "
                                     + _probe_hint(exc, heard) + " It keeps retrying by itself."}
+
+
+class BmsPush(BaseModel):
+    id: str = ""
+    name: str = ""
+    address: str = ""
+    chunks: list[str] = []
+    error: str = ""
+
+
+@app.post("/api/bms")
+async def api_bms_push(body: BmsPush, request: Request):
+    host = request.client.host if request.client else ""
+    if host not in BMS_PUSH_FROM:
+        raise HTTPException(status_code=403, detail=f"battery readings are only accepted from {sorted(BMS_PUSH_FROM)}")
+    if len(body.chunks) > 400 or any(len(c) > 1024 for c in body.chunks):
+        raise HTTPException(status_code=413, detail="too much data")
+    try:
+        chunks = [bytes.fromhex(c) for c in body.chunks]
+    except ValueError:
+        raise HTTPException(status_code=400, detail="chunks must be hex")
+    bid = slug(body.id or body.name or "battery")
+    sample = bms.push(bid, name=body.name[:64], address=body.address[:32], chunks=chunks, error=body.error[:200])
+    if sample is None:
+        return {"ok": False, "id": bid, "error": bms.batteries[bid].error}
+    return {"ok": True, "id": bid, "soc_pct": sample["soc_pct"], "voltage_v": sample["voltage_v"]}
 
 
 @app.post("/api/setup/complete")

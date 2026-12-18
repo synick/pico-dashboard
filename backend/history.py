@@ -34,7 +34,7 @@ class History:
 
     def add(self, metrics: dict[str, dict]) -> None:
         for key, m in metrics.items():
-            if key in SKIP:
+            if key in SKIP or key.endswith(".online"):
                 continue
             acc = self._sums.setdefault(key, [0.0, 0])
             acc[0] += m["value"]
