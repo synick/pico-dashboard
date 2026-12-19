@@ -6,6 +6,8 @@ struct SettingsView: View {
     @State private var message: String?
     @State private var finding = false
     @AppStorage(Appearance.key) private var appearance: Appearance = .system
+    @AppStorage(ScreenAwake.enabledKey) private var keepScreenOn = false
+    @AppStorage(ScreenAwake.chargingOnlyKey) private var chargingOnly = true
 
     var body: some View {
         Form {
@@ -43,6 +45,27 @@ struct SettingsView: View {
                 }
                 .pickerStyle(.segmented)
             }
+            Section {
+                Toggle(isOn: $keepScreenOn) {
+                    Label("Keep screen on", systemImage: "sun.max")
+                }
+                if keepScreenOn {
+                    Toggle(isOn: $chargingOnly) {
+                        Label("Only while charging", systemImage: "bolt.batteryblock")
+                    }
+                }
+            } header: {
+                Text("Screen")
+            } footer: {
+                Text(keepScreenOn
+                     ? (chargingOnly
+                        ? "The screen stays on while Campvan is open and the phone is plugged in. Unplugged, it sleeps as usual."
+                        : "The screen stays on whenever Campvan is open. This drains the battery quickly unless the phone is charging.")
+                     : "For a phone on a dashboard mount: stop it going to sleep while Campvan is open.")
+            }
+            .tint(.green)
+            .onChange(of: keepScreenOn) { ScreenAwake.shared.update() }
+            .onChange(of: chargingOnly) { ScreenAwake.shared.update() }
             Section("Status") {
                 LabeledContent("Link", value: linkText)
                 LabeledContent("Monitor", value: store.snapshot.online ? "Online" : "Offline")

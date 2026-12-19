@@ -28,6 +28,7 @@
 		DFEC17A2117CFA457B0B3B80 /* AlarmsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 146DD6085CA8B58468B7C1BC /* AlarmsView.swift */; };
 		E38F09530BC37044BECAC29E /* PicoDevices.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAC9F861767AC663CEB92AF5 /* PicoDevices.swift */; };
 		E6610462C6AD9A616B8A7E32 /* DashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2D8255994962D5B0CA69F15 /* DashboardView.swift */; };
+		E7911F0EA5F7BB29BD001444 /* ScreenAwake.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E1B7AD3AC978C6B72E094DF /* ScreenAwake.swift */; };
 		EB0D879F6F746482BC758663 /* NetworkView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A46AD45A4FAD8DBFD0E9A8A5 /* NetworkView.swift */; };
 		FD6776A345B822146F897B4E /* CampvanApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E44C8FB9FAC88A79E0E0D9D /* CampvanApp.swift */; };
 		FD7CB082CAAF524F2D6B9EF7 /* PicoDecoderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF11F8C4B80EF8E4F9107D18 /* PicoDecoderTests.swift */; };
@@ -48,6 +49,7 @@
 		062230CE28F86CD152752A0F /* ArrangeTilesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArrangeTilesView.swift; sourceTree = "<group>"; };
 		146DD6085CA8B58468B7C1BC /* AlarmsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlarmsView.swift; sourceTree = "<group>"; };
 		1BBAD396338BCFE8D6A9C5DE /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		2E1B7AD3AC978C6B72E094DF /* ScreenAwake.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenAwake.swift; sourceTree = "<group>"; };
 		34D1D2FB7CEF0198A3B85951 /* CampvanDash.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = CampvanDash.entitlements; sourceTree = "<group>"; };
 		386FF4CB76C674EF1E873291 /* CampvanDashTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = CampvanDashTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		3F2F188275407DE6B252386D /* CompanionServerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionServerView.swift; sourceTree = "<group>"; };
@@ -209,6 +211,7 @@
 			isa = PBXGroup;
 			children = (
 				5E44C8FB9FAC88A79E0E0D9D /* CampvanApp.swift */,
+				2E1B7AD3AC978C6B72E094DF /* ScreenAwake.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -339,6 +342,7 @@
 				7709EB90E8AE8AA70034CE7D /* PicoDirectClient.swift in Sources */,
 				46D67DC1ADFF587127241A32 /* PicoProtocol.swift in Sources */,
 				4E5933E4141F47B705A13647 /* RootView.swift in Sources */,
+				E7911F0EA5F7BB29BD001444 /* ScreenAwake.swift in Sources */,
 				FF56D733EB1FBACE96B8D6F8 /* ServerFinder.swift in Sources */,
 				B11D384A5189942F38411613 /* SettingsView.swift in Sources */,
 				84DA3F94BC8191C042284B4E /* SetupView.swift in Sources */,

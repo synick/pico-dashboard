@@ -20,7 +20,8 @@ rest), never to the van's monitor directly, so nothing changes on the server.
   lists what it finds; tap one to connect, or type the address. Settings →
   *Find on network* runs the same search later.
 - **Settings**: the server address (for example `http://192.168.1.10:8080`),
-  appearance (System, Light or Dark), link status, and "reconnect monitor".
+  appearance (System, Light or Dark), keep the screen on (optionally only
+  while charging, for a dashboard mount), link status, and "reconnect monitor".
 - **CarPlay** (driving-task app): a display-only "Van" list, chosen and ordered on the phone, and an
   "Alarms" list, refreshed every 3 s. When a new alarm fires, an alert offers
   Snooze 30 m / Dismiss.

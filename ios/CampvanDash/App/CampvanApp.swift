@@ -16,6 +16,7 @@ struct CampvanApp: App {
         }
         .onChange(of: phase) { _, new in
             if new == .active { store.start() }
+            ScreenAwake.shared.update()
         }
     }
 }
