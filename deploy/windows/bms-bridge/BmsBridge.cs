@@ -8,10 +8,14 @@
 //
 // Every --interval seconds: connect, listen for --listen seconds, disconnect,
 // so the battery's phone app can still connect in between (these batteries
-// accept one connection at a time).
+// accept one connection at a time). Reads start --offset seconds into each
+// interval by the clock (default 0: on the minute with --interval 60), so
+// they stay clear of an ESP32 board reading the same battery at its
+// BMS_OFFSET_S (30), however long ago the bridge was started.
 //
 //   bms-bridge.exe --address 11:22:33:44:55:66 [--name "House battery"] [--id house]
-//                  [--url http://127.0.0.1:8080/api/bms] [--interval 30] [--listen 6] [--once]
+//                  [--url http://127.0.0.1:8080/api/bms] [--interval 30] [--offset 0]
+//                  [--listen 6] [--once]
 //   bms-bridge.exe --scan      list nearby batteries that look like a Topband BMS
 //
 // Built by install-bms-bridge.ps1 with the C# compiler that ships with Windows.
@@ -40,21 +44,26 @@ public static class BmsBridge {
         if (a.ContainsKey("scan")) return Scan(15);
         string address;
         if (!a.TryGetValue("address", out address)) {
-            Console.Error.WriteLine("usage: bms-bridge.exe --address <battery MAC> [--name ..] [--id ..] [--url ..] [--interval 30] [--listen 6] [--once]");
+            Console.Error.WriteLine("usage: bms-bridge.exe --address <battery MAC> [--name ..] [--id ..] [--url ..] [--interval 30] [--offset 0] [--listen 6] [--once]");
             return 1;
         }
         string name = Get(a, "name", "Battery"), id = Get(a, "id", ""), url = Get(a, "url", "http://127.0.0.1:8080/api/bms");
         int interval = int.Parse(Get(a, "interval", "30")), listen = int.Parse(Get(a, "listen", "6"));
+        int offset = int.Parse(Get(a, "offset", "0"));
+        if (interval < 1 || offset < 0 || offset >= interval) {
+            Console.Error.WriteLine("--offset must be at least 0 and less than --interval");
+            return 1;
+        }
         bool once = a.ContainsKey("once");
         ulong mac = Convert.ToUInt64(address.Replace(":", "").Replace("-", ""), 16);
 
         var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "pico-dash");
         Directory.CreateDirectory(dir);
         logPath = Path.Combine(dir, "bms-bridge.log");
-        Log("start: " + address + " every " + interval + " s -> " + url);
+        Log("start: " + address + " every " + interval + " s, " + offset + " s into each -> " + url);
 
         while (true) {
-            var t0 = DateTime.UtcNow;
+            if (!once) Thread.Sleep(UntilNextSlot(DateTime.UtcNow, interval, offset));
             string error = null;
             List<string> chunks = null;
             try {
@@ -79,9 +88,17 @@ public static class BmsBridge {
                 Log("couldn't reach the dashboard: " + Flatten(e) + (error != null ? " (read: " + error + ")" : ""));
             }
             if (once) return error == null ? 0 : 2;
-            var wait = interval * 1000 - (int)(DateTime.UtcNow - t0).TotalMilliseconds;
-            if (wait > 0) Thread.Sleep(wait);
         }
+    }
+
+    // Milliseconds from now to the next moment that is offset seconds into an
+    // interval, counted from the Unix epoch (so 60 s intervals start on the
+    // minute). A read that overruns its slot just waits for the next one.
+    public static int UntilNextSlot(DateTime utcNow, int interval, int offset) {
+        long now = (long)(utcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds;
+        long period = interval * 1000L, shift = offset * 1000L;
+        long next = ((now - shift) / period + 1) * period + shift;
+        return (int)(next - now);
     }
 
     // Listen to Bluetooth adverts (connects to nothing) and list what looks

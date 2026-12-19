@@ -16,7 +16,9 @@
 
       .\deploy\windows\bms-bridge\install-bms-bridge.ps1 -Address 11:22:33:44:55:66 -Name "House battery"
 
-  Options: -Interval 30 (seconds between reads), -Url, -Id,
+  Options: -Interval 30 (seconds between reads), -Offset 0 (seconds into each
+           interval, by the clock: keep it away from an ESP32's BMS_OFFSET_S),
+           -Url, -Id,
            -Scan (list nearby batteries; no admin needed),
            -BuildOnly (just build, no task; no admin needed), -Remove.
   Log: %LOCALAPPDATA%\pico-dash\bms-bridge.log
@@ -26,6 +28,7 @@ param(
     [string]$Name = "Battery",
     [string]$Id = "",
     [int]$Interval = 30,
+    [int]$Offset = 0,
     [string]$Url = "http://127.0.0.1:8080/api/bms",
     [switch]$BuildOnly,
     [switch]$Scan,
@@ -77,6 +80,7 @@ if ($BuildOnly) { return }
 
 # ── run at boot ──────────────────────────────────────────────────────────────
 $argList = @("--address", $Address, "--name", "`"$Name`"", "--url", $Url, "--interval", $Interval)
+if ($Offset) { $argList += @("--offset", $Offset) }
 if ($Id) { $argList += @("--id", $Id) }
 $action = New-ScheduledTaskAction -Execute $exe -Argument ($argList -join " ")
 $trigger = New-ScheduledTaskTrigger -AtStartup

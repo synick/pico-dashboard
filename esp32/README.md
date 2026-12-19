@@ -194,11 +194,10 @@ Fill in a row when a board has been through the stages above.
   board takes its turn `BMS_OFFSET_S` (30 s) into each minute and listens
   for 6 s; the owner's Enerdrive app can still connect in between. A board
   that finds the battery busy logs it and tries the next minute.
-- The bridge's reads fall wherever in the minute its task was started, so
-  restart it on the minute (a second or two before :00) to keep it at
-  about :00–:15, clear of the board's :30. Both then read every minute.
-  Over days it drifts slowly; restart it again if the board starts logging
-  `Battery read failed: TimeoutError()`.
+- The bridge starts its reads on the minute by the clock (`-Offset 0`, the
+  default), the board at :30, so they stay clear of each other and both read
+  every minute. Bridges built before 19 Dec 2026 timed reads from when they
+  started and drifted: rebuild with `install-bms-bridge.ps1 -BuildOnly`.
 - Compare, after a day or so (on the MeLE):
 
   ```bash
