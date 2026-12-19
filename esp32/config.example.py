@@ -26,7 +26,7 @@ SERVER_URL = "http://<mele-address>:8080/api/shadow"
 SHADOW_TOKEN = "..."
 
 SAMPLE_EVERY_S = 10               # one reading of every Pico metric
-SEND_BATCH = 30                   # records per POST when backfilling
+SEND_BATCH = 5                    # records per POST when backfilling (main.py caps it at 5)
 
 # Reset the board if the program hangs. Leave False while trying things out
 # in Thonny (once on it can't be stopped: the board resets 2 min after you

@@ -39,6 +39,24 @@ except ImportError:
 EPOCH_FIX = 946684800 if time.gmtime(0)[0] == 2000 else 0   # older ports count from 2000
 FRESH_S = 5
 
+# Memory. When MicroPython's own heap runs short it borrows from the heap
+# Wi-Fi and Bluetooth share, and keeps it: on the ESP32-C3 that left Wi-Fi
+# with no buffers (548 bytes free), still "connected" but passing nothing.
+# So: allocate little, collect often, and restart if it happens anyway.
+QUEUE_MAX = 8            # records held in RAM before they go to flash
+SEND_MAX = 5             # records per POST
+IDF_LOW = 8000           # Wi-Fi/Bluetooth heap below this twice in a row: restart
+STUCK_S = 180            # Pico and server both unreachable this long: restart
+gc.threshold(4096)
+
+
+def idf_free():
+    try:
+        import esp32
+        return sum(h[2] for h in esp32.idf_heap_info(esp32.HEAP_DATA))
+    except Exception:
+        return None
+
 
 class _NoWdt:
     def feed(self):
@@ -123,31 +141,38 @@ class Pico:
         return self.last_ms is not None and time.ticks_diff(time.ticks_ms(), self.last_ms) < FRESH_S * 1000
 
     def handle(self, data, ip):
+        """Called ~10 times a second: only a cheap header check here. The
+        packet is decoded (CRC and all) when a sample is taken."""
         if self.ip and ip != self.ip:
             return
-        try:
-            msg, payload = sm.parse_frame(data)
-        except sm.ProtocolError:
-            return
-        if msg != sm.MSG_SENSOR_STATE:
+        if len(data) < 16 or data[6] != sm.MSG_SENSOR_STATE or data[:6] != sm.HEADER_PREFIX:
             return
         if not self.ip:
             self.ip = ip
             log("Pico heard at", ip)
-        try:
-            values, _ = sm.parse_properties(payload)
-        except sm.ProtocolError:
-            return
         if not self.fresh() and self.last_ms is not None:
             self.gaps += 1
             log("Pico back after", time.ticks_diff(time.ticks_ms(), self.last_ms) // 1000, "s")
-        self.state = values
+        self.raw = data
         self.last_ms = time.ticks_ms()
+
+    def decode(self):
+        """Decode the latest packet into self.state; False if it was bad."""
+        raw, self.raw = getattr(self, "raw", None), None
+        if raw is None:
+            return bool(self.state)
+        try:
+            _, payload = sm.parse_frame(raw)
+            values, _ = sm.parse_properties(payload)
+        except sm.ProtocolError:
+            return False
+        self.state = values
         if self.devices and values and max(values) >= self.slots:
             self.want_devices = True
         utc = sm.pico_clock(self.devices, values)
         if utc:
             clock.pico_utc = (utc, self.last_ms)
+        return True
 
 
 pico = Pico()
@@ -314,7 +339,7 @@ class Outbox:
         if rec["ts"] is None:
             rec["up_ms"] = time.ticks_ms()   # no clock yet: the server uses arrival time
         self.queue.append(rec)
-        if len(self.queue) > 60:             # not sending: keep RAM small
+        if len(self.queue) > QUEUE_MAX:      # not sending: keep RAM small
             self.spill()
 
     def spill(self):
@@ -336,7 +361,7 @@ class Outbox:
                 continue
             try:
                 if self.queue:
-                    batch, self.queue = self.queue, []
+                    batch, self.queue = self.queue[:SEND_MAX], self.queue[SEND_MAX:]
                     try:
                         await self.send(batch)
                     except Exception:
@@ -344,12 +369,14 @@ class Outbox:
                         raise
                     self.sent += len(batch)
                 while buffer.pending():           # backfill, oldest first
-                    path, batch = buffer.take(config.SEND_BATCH)
+                    path, batch = buffer.take(min(config.SEND_BATCH, SEND_MAX))
                     good = [r for r in batch if r]
                     if good:
                         await self.send(good)
                     buffer.drop(path, len(batch))
                     self.sent += len(good)
+                    del batch, good
+                    gc.collect()
                     wdt.feed()
                 if not self.online:
                     log("Server reachable")
@@ -370,7 +397,7 @@ async def sample_task():
         await asyncio.sleep(config.SAMPLE_EVERY_S)
         wdt.feed()
         m = {"pico.online": 1 if pico.fresh() else 0}
-        if pico.fresh() and pico.devices:
+        if pico.fresh() and pico.devices and pico.decode():
             m.update(sm.metrics(pico.devices, pico.state))
         outbox.add("pico", m, rssi=wlan.status("rssi") if wlan.isconnected() else None)
 
@@ -383,12 +410,31 @@ async def main():
     for coro in (wifi_task(), pico_udp_task(), pico_devices_task(), sample_task(),
                  bms_task(outbox), outbox.run()):
         asyncio.create_task(coro)
+    low = 0
+    stuck_since = None
     while True:
         await asyncio.sleep(30)
         wdt.feed()
-        log("mem %d free, queue %d, sent %d, Pico %s, gaps %d" % (
-            gc.mem_free(), len(outbox.queue), outbox.sent,
+        gc.collect()
+        idf = idf_free()
+        log("mem %d free, wifi/bt heap %s, queue %d, sent %d, Pico %s, gaps %d" % (
+            gc.mem_free(), idf, len(outbox.queue), outbox.sent,
             "fresh" if pico.fresh() else "silent", pico.gaps))
+        # Safety net: restart rather than sit "connected" with no traffic.
+        # Readings waiting on flash survive it.
+        low = low + 1 if idf is not None and idf < IDF_LOW else 0
+        stuck = wlan.isconnected() and not pico.fresh() and outbox.online is False
+        stuck_since = (stuck_since or time.ticks_ms()) if stuck else None
+        reason = None
+        if low >= 2:
+            reason = "Wi-Fi/Bluetooth heap low (%d bytes)" % idf
+        elif stuck_since and time.ticks_diff(time.ticks_ms(), stuck_since) > STUCK_S * 1000:
+            reason = "no Pico and no server for %d s" % STUCK_S
+        if reason:
+            log("Restarting:", reason)
+            outbox.spill()
+            await asyncio.sleep(1)
+            machine.reset()
 
 
 asyncio.run(main())
