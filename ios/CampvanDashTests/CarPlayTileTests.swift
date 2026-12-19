@@ -72,6 +72,8 @@ final class CarPlayTileTests: XCTestCase {
                 try img.pngData()?.write(to: URL(fileURLWithPath: dir).appendingPathComponent("tile-\(t.id).png"))
             }
             try chart.pngData()?.write(to: URL(fileURLWithPath: dir).appendingPathComponent("chart.png"))
+            let wide = CarPlayArt.chartImage(pts, unit: "mbar", color: .teal, size: CGSize(width: 396, height: 220), scale: 2)
+            try wide.pngData()?.write(to: URL(fileURLWithPath: dir).appendingPathComponent("chart-wide.png"))
         }
     }
 }

@@ -166,6 +166,17 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
 
     private var tileRowsSections: [CPListSection] { [CPListSection(items: tileRows)] }
 
+    /// A wide chart for the detail header, as big as CarPlay allows.
+    @available(iOS 26.4, *)
+    private static var headerChartSize: CGSize {
+        let aspect: CGFloat = 1.8   // the widest a thumbnail keeps
+        if #available(iOS 27.0, *) {
+            let s = CPThumbnailImage.maximumImageSize(forAspectRatio: aspect)
+            if s.width > 50 { return s }
+        }
+        return CGSize(width: 396, height: 220)
+    }
+
     private var carScale: CGFloat {
         let s = interfaceController?.carTraitCollection.displayScale ?? 2
         return s > 0 ? s : 2
@@ -216,20 +227,31 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             detailTile = nil; detailTemplate = nil
             return
         }
-        // The largest image CarPlay lists allow is a square grid element.
-        let size = CPListImageRowItemGridElement.maximumImageSize
-        let image: UIImage
         var caption = "Last 24 hours"
-        if let pts = detailPoints, pts.count >= 2 {
-            image = CarPlayArt.chartImage(pts, unit: t.chartUnit, color: t.color, size: size, scale: carScale)
-            if let st = SeriesStats(pts) {
-                caption += " · low \(Fmt.num(st.low, 1)), high \(Fmt.num(st.high, 1)) \(t.chartUnit)"
-            }
-        } else {
-            image = CarPlayArt.messageImage(detailMessage ?? "", size: size, scale: carScale)
+        var range: String?
+        if let pts = detailPoints, let st = SeriesStats(pts) {
+            range = "Low \(Fmt.num(st.low, 1)), high \(Fmt.num(st.high, 1)) \(t.chartUnit)"
+            caption += " · " + range!.lowercased()
         }
-        let chart = CPListImageRowItem(text: caption, gridElements: [CPListImageRowItemGridElement(image: image)],
-                                       allowsMultipleLines: false)
+        func art(_ size: CGSize) -> UIImage {
+            if let pts = detailPoints, pts.count >= 2 {
+                return CarPlayArt.chartImage(pts, unit: t.chartUnit, color: t.color, size: size, scale: carScale)
+            }
+            return CarPlayArt.messageImage(detailMessage ?? "", size: size, scale: carScale)
+        }
+        var top: [CPListSection] = []
+        if #available(iOS 26.4, *) {
+            // The biggest picture CarPlay lets a driving app show: a wide
+            // header above the list (no app may draw the whole screen).
+            let thumb = CPThumbnailImage(image: art(Self.headerChartSize))
+            detail.listHeader = CPListTemplateDetailsHeader(thumbnail: thumb, title: "Last 24 hours",
+                                                            subtitle: range, actionButtons: [])
+        } else {
+            // Before that, the largest is a square grid element.
+            let image = art(CPListImageRowItemGridElement.maximumImageSize)
+            top = [CPListSection(items: [CPListImageRowItem(text: caption,
+                gridElements: [CPListImageRowItemGridElement(image: image)], allowsMultipleLines: false)])]
+        }
         var rows: [CPListItem] = [CPListItem(text: "Now: \(t.value) \(t.unit)", detailText: t.detail,
                                              image: UIImage(systemName: t.symbol))]
         if let pts = detailPoints, let st = SeriesStats(pts) {
@@ -240,7 +262,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             rows.append(CPListItem(text: "Average: \(Fmt.num(st.average, 1)) \(t.chartUnit)", detailText: nil,
                                    image: UIImage(systemName: "equal")))
         }
-        detail.updateSections([CPListSection(items: [chart]), CPListSection(items: rows)])
+        detail.updateSections(top + [CPListSection(items: rows)])
     }
 
     private func carPlayItems(_ t: Tile, _ s: Snapshot) -> [CPListItem] {

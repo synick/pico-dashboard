@@ -208,16 +208,16 @@ private struct ChartFace: View {
             }
             .chartYScale(domain: .automatic(includesZero: false))
             .chartXAxis {
-                AxisMarks(values: .stride(by: .hour, count: 8)) { _ in
+                AxisMarks(values: .stride(by: .hour, count: g.size.width > h * 1.3 ? 4 : 8)) { _ in
                     AxisGridLine().foregroundStyle(.white.opacity(0.12))
-                    AxisValueLabel(format: .dateTime.hour()).font(.system(size: h * 0.06))
+                    AxisValueLabel(format: .dateTime.hour()).font(.system(size: h * 0.08, weight: .medium))
                         .foregroundStyle(.white.opacity(0.7))
                 }
             }
             .chartYAxis {
                 AxisMarks(position: .trailing, values: .automatic(desiredCount: 4)) { _ in
                     AxisGridLine().foregroundStyle(.white.opacity(0.12))
-                    AxisValueLabel().font(.system(size: h * 0.06)).foregroundStyle(.white.opacity(0.7))
+                    AxisValueLabel().font(.system(size: h * 0.08, weight: .medium)).foregroundStyle(.white.opacity(0.7))
                 }
             }
             .padding(h * 0.06)
