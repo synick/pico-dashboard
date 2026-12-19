@@ -542,6 +542,7 @@ backend/discovery.py        Bonjour announcement for the iPhone app
 commands/network.py         UMR internet feed switching (ubus JSON-RPC, mock)
 frontend/templates/dashboard.html  the whole UI, no build step, no CDN
 tools/discover_pico.py      command-line discovery and decode
+tools/esp32_smoke.py        is an ESP32 heard, and do its readings match? (esp32/README.md)
 deploy/update.sh            pull from GitHub, rebuild and restart
 deploy/install-auto-update.sh  daily update timer (systemd)
 deploy/windows/             Windows 11 setup: WSL2 + Docker Engine

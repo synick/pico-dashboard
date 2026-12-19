@@ -142,7 +142,50 @@ Leave `WATCHDOG = False` while trying things out: an ESP32 watchdog can't
 be stopped once started, so the board would reset two minutes after you
 press Stop. Turn it on once the board lives in the van.
 
-## 5. Running side by side
+## 5. First run: what the console should show
+
+Watch the console (`mpremote … repl`, or Thonny) from a reset. Every line
+starts with the seconds since boot, like `[12]`. Go stage by stage; if a
+stage doesn't come, fix it before reading on.
+
+| # | Stage | Expect (within) | If not |
+|---|---|---|---|
+| 1 | Start | `van telemetry esp32-xiao` (1 s) | A traceback here is a missing file or a typo in `config.py`: copy all five files again. |
+| 2 | Wi-Fi | `Wi-Fi: connecting to <ssid>`, then `Wi-Fi up 192.168.x.x RSSI -55` (30 s) | It repeats every 35 s: wrong SSID or password, or out of range. The ESP32 only does 2.4 GHz. RSSI below about −80 is too weak to rely on. |
+| 3 | Clock | `time from NTP` | `NTP failed: …` is fine with no internet: the board takes the time from the Pico's broadcasts instead. |
+| 4 | Pico | `Pico heard at <pico-ip>`, then `Pico: N devices, M slots` (about 30 s) | Nothing heard: the board must be on the same network as the Pico (the UMR), and the Pico broadcasts on UDP 43210 (`PICO_UDP_PORT`). `Pico device list failed` is its TCP port 5001, which takes one client at a time: it retries, waiting up to a minute. |
+| 5 | Server | `Server reachable` (about 30 s after Wi-Fi) | `Server unreachable, buffering: … HTTP 403` is the token: the same `SHADOW_TOKEN` on the board and in the container's `.env`, then restart the container. Any other error: check `SERVER_URL` (`http://`, the MeLE's address, port 8080, `/api/shadow`). Readings wait on flash meanwhile. |
+| 6 | Battery | `Bluetooth on`, then once a minute `Battery: 77 % 13.20 V -6.10 A` | `Battery: not configured` means no `BMS_ADDRESS`, or aioble isn't installed (the `mip install aioble` step). `Battery read failed: …` now and then is the battery busy (the Enerdrive app or the bridge has it). Every minute: wrong address, out of range, or the bridge still reads every few seconds (`--interval 60`). |
+| 7 | Steady | every 30 s `mem 61234 free, wifi/bt heap 35000, queue 0, sent 42, Pico fresh, gaps 0` | `queue` growing, `sent` not: not reaching the server (stage 5). `Pico silent`: stage 4. A `wifi/bt heap` falling towards 8000 ends in `Restarting: Wi-Fi/Bluetooth heap low` (the C3 does this; see below). |
+
+Then, from the laptop, check the container is getting the same numbers. Give
+it five minutes first (the container stores one sample a minute):
+
+```bash
+python3 tools/esp32_smoke.py --server http://<mele-address>:8080 --device esp32-xiao
+```
+
+It says whether the container has heard the board recently, then compares
+each reading the board sent with the container's own over the same minutes:
+the Pico's numbers should agree closely, the battery's within a few per cent
+(the two read it at different moments). It ends in `PASS` or `FAIL` with the
+reason. Add `--no-battery` for a board without `BMS_ADDRESS`.
+
+Last, turn the watchdog on (`WATCHDOG = True`), copy `config.py` again,
+reset, and leave it an hour: the console should keep printing the stage 7
+line with `sent` rising and no `Restarting:` lines.
+
+### Results so far
+
+Fill in a row when a board has been through the stages above.
+
+| Board | MicroPython | Stages 1–7 | Smoke test | Problems found |
+|---|---|---|---|---|
+| ESP32-C3 | 1.29 | all, Wi-Fi first then Bluetooth | not run yet | Bluetooth before Wi-Fi killed Wi-Fi within a minute; Bluetooth at the first battery connect crashed the controller (`emi.c 164`). Fixed in 062c347. The shared Wi-Fi/Bluetooth heap still runs low after battery reads; the board restarts itself (ba676b5). |
+| XIAO ESP32S3 | | not run yet | | |
+| Duinotech ESP32 | | not run yet | | |
+
+## 6. Running side by side
 
 - On the MeLE, slow the Windows bridge to once a minute so the two don't
   fight over the battery's single Bluetooth connection: `--interval 60`. The

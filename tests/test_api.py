@@ -222,3 +222,32 @@ def test_shadow_push_needs_the_token_and_lands_in_history(client, monkeypatch):
     assert client.get("/api/shadow").json()["xiao-s3"]["records"] == 1
     rows = compare_shadow.compare(main.DATA_DIR / "history.db", "xiao-s3", hours=1)
     assert rows[0]["key"] == "battery.28.soc_pct" and rows[0]["esp_buckets"] == 1
+
+
+def test_esp32_smoke_test_against_the_real_api(client, monkeypatch):
+    """A board that sends what the container reads passes; one wrong number fails."""
+    import asyncio
+    import main
+    import time as _t
+    from tools import esp32_smoke
+
+    monkeypatch.setattr(main, "SHADOW_TOKEN", "s3cret")
+    ts = int(_t.time() - 30)
+    now = {k: m["value"] for k, m in client.get("/api/metrics").json().items() if not k.startswith("bms.")}
+    # The container's own samples for the same moment, as its history would hold.
+    asyncio.run(main.history.add_rows([(ts, k, float(v)) for k, v in now.items()]))
+    board = {"device": "smoke", "records": [{"ts": ts, "src": "pico", "m": now}]}
+    assert client.post("/api/shadow", json=board, headers={"Authorization": "Bearer s3cret"}).status_code == 200
+
+    def get(path):
+        return client.get(path).json()
+
+    problems, results, passed = esp32_smoke.run(get, "smoke", minutes=10, expect_battery=False)
+    assert problems == [] and passed, esp32_smoke.report("smoke", problems, results, passed)
+    assert sum(r.status == "ok" for r in results) >= 5
+
+    key = "battery.28.soc_pct"
+    wrong = {"device": "smoke", "records": [{"ts": ts, "src": "pico", "m": {key: now[key] + 50}}]}
+    client.post("/api/shadow", json=wrong, headers={"Authorization": "Bearer s3cret"})
+    _, results, passed = esp32_smoke.run(get, "smoke", minutes=10, expect_battery=False)
+    assert not passed and [r.key for r in results if r.status == "differs"] == [key]
