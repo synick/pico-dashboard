@@ -9,7 +9,7 @@ Layout:
                     copy it somewhere safe and delete it here once you deploy.
   secrets/ca/       intermediate (signs vans), ingest client cert, root.pem   -> api:/ca
   secrets/broker/   broker cert chain + key, clients-ca.pem                   -> mosquitto
-  secrets/cloud.env JWT_SECRET, CLAIM_PEPPER, POSTGRES_PASSWORD
+  secrets/cloud.env JWT_SECRET, CLAIM_PEPPER, POSTGRES_PASSWORD, CLOUD_DEV_KEY
 """
 
 from __future__ import annotations
@@ -63,14 +63,28 @@ def init(hosts: list[str]) -> None:
     _write(SECRETS / "broker" / "clients-ca.pem", pki.cert_pem(ca) + pki.cert_pem(root))
     _server(ca_key, ca, hosts)
 
-    env = (f"JWT_SECRET={secrets.token_urlsafe(32)}\n"
-           f"CLAIM_PEPPER={secrets.token_urlsafe(32)}\n"
-           f"POSTGRES_PASSWORD={secrets.token_urlsafe(24)}\n")
-    _write(SECRETS / "cloud.env", env.encode(), private=True)
+    ensure_env()
     print("made secrets/ (root, ca, broker, cloud.env)")
 
 
+ENV_KEYS = {"JWT_SECRET": 32, "CLAIM_PEPPER": 32, "POSTGRES_PASSWORD": 24,
+            # Required by /v1/dev/* (X-Dev-Key), so a dev server on the internet
+            # doesn't hand out accounts and subscriptions to anyone.
+            "CLOUD_DEV_KEY": 24}
+
+
+def ensure_env() -> None:
+    """Add any secret cloud.env is missing; never change one already there."""
+    path = SECRETS / "cloud.env"
+    text = path.read_text() if path.exists() else ""
+    have = {line.split("=", 1)[0] for line in text.splitlines() if "=" in line}
+    add = "".join(f"{k}={secrets.token_urlsafe(n)}\n" for k, n in ENV_KEYS.items() if k not in have)
+    if add:
+        _write(path, (text + add).encode(), private=True)
+
+
 def server(hosts: list[str]) -> None:
+    ensure_env()
     c = SECRETS / "ca"
     _server(pki.load_key((c / "intermediate.key").read_bytes()),
             pki.load_cert((c / "intermediate.crt").read_bytes()), hosts)

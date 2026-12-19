@@ -86,11 +86,45 @@ Git ignores all of `secrets/`. When the broker gets a real hostname, run
 Core accepts your own CA, so vans paired here can later move there without
 pairing again. Only the broker's DNS name changes.
 
-## Deploying to a VPS
+## A test server on a VPS (`tools/vps.py`)
 
-Planned, not done yet: `tools/vps.sh up|down|status`, which creates a VPS
-server from cloud-init, deploys this compose file behind Caddy, and destroys
-the server after testing. Set `CLOUD_DEV=0` there.
+A server that exists only while you test, billed by the hour:
+
+```bash
+.venv/bin/python tools/vps.py plan
+```
+
+```bash
+.venv/bin/python tools/vps.py up
+```
+
+```bash
+.venv/bin/python tools/vps.py e2e
+```
+
+```bash
+.venv/bin/python tools/vps.py down
+```
+
+- `up` creates a Vultr server (Sydney, 1 vCPU / 2 GB, Debian 13 by default),
+  installs Docker with cloud-init, opens 22/80/443/8883 in its own firewall
+  group, and deploys this folder with Caddy in front of the API. It asks
+  before creating anything.
+- The API is served at `https://<a-b-c-d>.sslip.io`, a name that resolves to
+  the server's address, so Caddy gets a Let's Encrypt certificate without any
+  DNS set-up. The broker uses the same name on 8883, and `ca.py server`
+  re-issues its certificate for that name on each deploy.
+- `deploy` pushes changes to a running server. `status` shows what's running
+  and roughly what it has cost. `ssh` opens a shell.
+- `down` destroys it. Powered-off servers are still billed, so `down` is the
+  only way to stop the charges.
+- It only creates, lists, deploys to or destroys servers that are both
+  labelled and tagged `campvan-test`. Anything else on the account is left alone.
+- The API key comes from `VULTR_API_KEY` or the macOS Keychain item
+  `vultr-api` (see the top of `tools/vps.py`), and is never printed.
+- The test server runs with `CLOUD_DEV=1`. The dev endpoints need the
+  `X-Dev-Key` header (`CLOUD_DEV_KEY` in `secrets/cloud.env`), so strangers
+  can't create accounts or subscriptions on it. The root CA key stays on the laptop.
 
 ## Not done yet
 

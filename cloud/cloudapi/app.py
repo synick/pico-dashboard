@@ -9,7 +9,8 @@
   DELETE /v1/devices/{id}            unpair
   GET    /healthz
 
-Development only (CLOUD_DEV=1), standing in for Sign in with Apple and StoreKit:
+Development only (CLOUD_DEV=1, and the X-Dev-Key header = CLOUD_DEV_KEY),
+standing in for Sign in with Apple and StoreKit:
   POST   /v1/dev/token               {user}: an access token
   POST   /v1/dev/subscription        {tier, days}: set your own tier
 """
@@ -17,6 +18,7 @@ Development only (CLOUD_DEV=1), standing in for Sign in with Apple and StoreKit:
 from __future__ import annotations
 
 import asyncio
+import hmac
 import logging
 import os
 import time
@@ -37,6 +39,9 @@ logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"),
 log = logging.getLogger("cloud")
 
 DEV = os.getenv("CLOUD_DEV", "") == "1"
+DEV_KEY = os.getenv("CLOUD_DEV_KEY", "")
+if DEV and not DEV_KEY:
+    raise SystemExit("CLOUD_DEV=1 needs CLOUD_DEV_KEY (python cloud/ca.py server adds one to cloud.env)")
 JWT_SECRET = os.environ["JWT_SECRET"]
 CLAIM_PEPPER = os.environ["CLAIM_PEPPER"].encode()
 CA_DIR = Path(os.getenv("CA_DIR", "/ca"))
@@ -141,13 +146,18 @@ class DevSub(BaseModel):
     offline_alert_s: int | None = Field(None, ge=1, le=7 * 86400)   # Gold; default 2 h
 
 
+async def dev_key(request: Request) -> None:
+    if not hmac.compare_digest(request.headers.get("x-dev-key", ""), DEV_KEY):
+        raise HTTPException(403, "dev endpoints need X-Dev-Key")
+
+
 if DEV:
-    @app.post("/v1/dev/token")
+    @app.post("/v1/dev/token", dependencies=[Depends(dev_key)])
     async def dev_token(body: DevToken):
         await db.ensure_user("dev:" + body.user)
         return {"token": _token("dev:" + body.user), "expires_in": TOKEN_TTL_S}
 
-    @app.post("/v1/dev/subscription")
+    @app.post("/v1/dev/subscription", dependencies=[Depends(dev_key)])
     async def dev_subscription(body: DevSub, user_id: str = Depends(current_user)):
         if body.tier is not None and not policy.tier(body.tier):
             raise HTTPException(400, "tier is bronze, silver, gold or null")

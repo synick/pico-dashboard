@@ -2,7 +2,7 @@
 """End-to-end check of the running cloud stack (dev mode), from the laptop.
 
   docker compose -f cloud/docker-compose.yml up -d --build
-  .venv/bin/python cloud/e2e.py [--api http://localhost:8000]
+  .venv/bin/python cloud/e2e.py [--api http://localhost:8000] [--mqtt-host localhost]
 
 Pairs two vans to two accounts with the real uplink code, sends readings,
 and checks that each account sees only its own van, that a van's
@@ -30,6 +30,14 @@ sys.path.insert(0, str(ROOT))
 from backend.uplink import Uplink  # noqa: E402
 
 failures: list[str] = []
+MQTT_HOST = "localhost"
+
+
+def dev_key() -> str:
+    for line in (ROOT / "cloud" / "secrets" / "cloud.env").read_text().splitlines():
+        if line.startswith("CLOUD_DEV_KEY="):
+            return line.split("=", 1)[1]
+    sys.exit("no CLOUD_DEV_KEY in cloud/secrets/cloud.env (run: python cloud/ca.py server)")
 
 
 def check(ok: bool, what: str) -> None:
@@ -74,8 +82,10 @@ async def wait_for(fn, timeout: float = 10.0, step: float = 0.5):
 
 async def main(api_url: str) -> int:
     run = uuid.uuid4().hex[:6]
-    async with httpx.AsyncClient(base_url=api_url, timeout=10) as api:
+    async with httpx.AsyncClient(base_url=api_url, timeout=15, headers={"X-Dev-Key": dev_key()}) as api:
         print("accounts")
+        r = await api.post("/v1/dev/token", json={"user": "x"}, headers={"X-Dev-Key": "wrong"})
+        check(r.status_code == 403, "dev endpoints refuse a wrong dev key")
         alice = await Account(api, f"alice{run}").login("gold", offline_alert_s=4)
         bob = await Account(api, f"bob{run}").login("silver")
         carol = await Account(api, f"carol{run}").login(None)
@@ -125,7 +135,7 @@ async def main(api_url: str) -> int:
               "bob's device list has only his van")
 
         # Van A's certificate, used directly: publish on B's topic, listen on B's commands.
-        async with aiomqtt.Client("localhost", 8883, tls_context=tls(tmp / "a"), identifier=f"x{run}") as rogue:
+        async with aiomqtt.Client(MQTT_HOST, 8883, tls_context=tls(tmp / "a"), identifier=f"x{run}") as rogue:
             await rogue.subscribe(f"d/{b_id}/cmd", qos=1)
             await rogue.publish(f"d/{b_id}/up", b'{"v":1,"m":{"battery.0.soc_pct":1}}', qos=1)
             await bob.get(f"/v1/devices/{b_id}/latest")          # makes the cloud send B a live command
@@ -177,7 +187,7 @@ async def main(api_url: str) -> int:
         check((await api.delete(f"/v1/devices/{a_id}", headers=alice.h)).status_code == 200, "alice unpairs")
         check((await alice.get(f"/v1/devices/{a_id}/latest")).status_code == 404, "unpaired van is gone")
         before = (await api.get("/healthz")).json()["dropped"]
-        async with aiomqtt.Client("localhost", 8883, tls_context=tls(tmp / "a"), identifier=f"y{run}") as van:
+        async with aiomqtt.Client(MQTT_HOST, 8883, tls_context=tls(tmp / "a"), identifier=f"y{run}") as van:
             await van.publish(f"d/{a_id}/up", b'{"v":1,"m":{"battery.0.soc_pct":10}}', qos=1)
         await asyncio.sleep(1.5)
         check((await api.get("/healthz")).json()["dropped"] > before, "its readings are now dropped")
@@ -201,4 +211,7 @@ async def _alert(acct, dev, kind, since):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--api", default="http://localhost:8000")
-    sys.exit(asyncio.run(main(ap.parse_args().api)))
+    ap.add_argument("--mqtt-host", default="localhost")
+    args = ap.parse_args()
+    MQTT_HOST = args.mqtt_host
+    sys.exit(asyncio.run(main(args.api)))

@@ -1,0 +1,11 @@
+#cloud-config
+# A short-lived test server for the cloud stack (tools/vps.py up).
+package_update: true
+packages:
+  - docker.io
+  - docker-compose
+  - rsync
+ssh_pwauth: false
+runcmd:
+  - systemctl enable --now docker
+  - mkdir -p /opt/campvan-cloud

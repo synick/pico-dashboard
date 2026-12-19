@@ -1,0 +1,18 @@
+# Added on a server: Caddy in front of the API (80/443).
+#   docker compose -f docker-compose.yml -f deploy/compose.vps.yml up -d --build
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [api]
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      CLOUD_HOST: ${CLOUD_HOST:?set CLOUD_HOST}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+
+volumes:
+  caddy-data:

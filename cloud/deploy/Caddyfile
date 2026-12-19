@@ -1,0 +1,6 @@
+# HTTPS for the API, with a Let's Encrypt certificate for CLOUD_HOST.
+# The broker (8883) does its own TLS with the cloud's CA.
+{$CLOUD_HOST} {
+	encode gzip
+	reverse_proxy api:8000
+}
