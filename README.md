@@ -412,6 +412,7 @@ keeps out of the repository.
 | `PICO_FRIDGE_KEY` | auto | The fridge's shunt metric; auto = the first current sensor named "Fridge" |
 | `FRIDGE_STEP_A` | 1.5 | A jump this big within 5 s counts as a compressor start |
 | `DIAG_WAN_POLL_S` | 30 | How often the dropout log asks the UMR which feed is in use (0 = never) |
+| `CLOUD_URL` | empty | The subscription cloud's API (see [cloud/](cloud/README.md)); the uplink stays off until the van is paired from the app |
 | `SHADOW_TOKEN` | empty | Lets an ESP32 prototype send its readings to `/api/shadow` (see [esp32/](esp32/README.md)); refused while empty |
 
 Default alarms (Pico unreachable, battery SoC < 20 %, battery < 12.0 V,

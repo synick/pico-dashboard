@@ -25,6 +25,9 @@ Endpoints:
   GET  /api/diagnostics/dropouts  Pico Wi-Fi dropout log (see backend/dropouts.py)
   POST /api/shadow                an ESP32's readings, stored as esp32.<device>.* (SHADOW_TOKEN)
   GET  /api/shadow                ESP32s heard, and when
+  GET  /api/cloud                 cloud uplink: paired?, connected?, queued readings
+  POST /api/cloud/pair            {code, name}: pair with the cloud (claim code from the app)
+  POST /api/cloud/forget          drop this van's cloud credentials
   POST /api/setup/complete | /restart
   WS   /ws                        pushes the snapshot every WS_PUSH_INTERVAL
 """
@@ -57,6 +60,7 @@ from backend.history import History
 from backend.metrics import flatten
 from backend.settings import CHECK_SCREENS, Settings, valid_pico_ip
 from backend.simarine import PicoClient
+from backend.uplink import PairError, Uplink
 from commands import network
 from commands.network import Conflict, UmrError, get_wan_status, set_primary, set_wan_priority
 from backend.simarine.protocol import ProtocolError
@@ -97,6 +101,17 @@ BMS_PUSH_FROM = {h.strip() for h in os.getenv("BMS_PUSH_FROM", "127.0.0.1,::1").
 SHADOW_TOKEN = os.getenv("SHADOW_TOKEN", "")
 SHADOW_MAX_AGE_S = 30 * 86400
 _shadow_seen: dict[str, dict[str, Any]] = {}
+
+# Subscription cloud (cloud/): off until paired from the app.
+CLOUD_URL = os.getenv("CLOUD_URL", "")
+
+
+def _cloud_metrics() -> dict[str, float]:
+    """What goes to the cloud: every numeric reading of the latest tick."""
+    return {k: v["value"] for k, v in flatten(_latest).items()} if _latest else {}
+
+
+uplink = Uplink(DATA_DIR, _cloud_metrics, cloud_url=CLOUD_URL)
 
 _latest: dict[str, Any] = {}
 _ws_clients: set[WebSocket] = set()
@@ -178,7 +193,8 @@ async def lifespan(app: FastAPI):
     await pico.start()
     if MDNS_ADVERTISE:
         await advertiser.start()
-    tasks = [asyncio.create_task(_tick_loop()), asyncio.create_task(_broadcast_loop())]
+    tasks = [asyncio.create_task(_tick_loop()), asyncio.create_task(_broadcast_loop()),
+             asyncio.create_task(uplink.run())]
     if not pico.replay_file:
         dropouts.started()
         if DIAG_WAN_POLL_S > 0:
@@ -512,6 +528,32 @@ async def api_shadow_push(body: ShadowPush, request: Request):
 async def api_shadow():
     now = time.time()
     return {d: {**v, "last_ago": round(now - v["last"], 1)} for d, v in _shadow_seen.items()}
+
+
+class CloudPair(BaseModel):
+    code: str
+    name: str = ""
+    cloud_url: str = ""       # only used when CLOUD_URL isn't set (development)
+
+
+@app.get("/api/cloud")
+async def api_cloud():
+    return uplink.status()
+
+
+@app.post("/api/cloud/pair")
+async def api_cloud_pair(body: CloudPair):
+    try:
+        device = await uplink.pair(body.code, body.name, body.cloud_url)
+    except PairError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"ok": True, "device_id": device["device_id"]}
+
+
+@app.post("/api/cloud/forget")
+async def api_cloud_forget():
+    uplink.forget()
+    return {"ok": True}
 
 
 @app.post("/api/setup/complete")

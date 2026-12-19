@@ -1,0 +1,10 @@
+# The ingest service reads every van and can send each one commands.
+user svc-ingest
+topic read d/+/up
+topic read d/+/status
+topic write d/+/cmd
+
+# Every other certificate: only its own topics (%u = its CN, e.g. dev_0123...).
+pattern write d/%u/up
+pattern write d/%u/status
+pattern read d/%u/cmd

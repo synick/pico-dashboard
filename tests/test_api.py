@@ -251,3 +251,14 @@ def test_esp32_smoke_test_against_the_real_api(client, monkeypatch):
     client.post("/api/shadow", json=wrong, headers={"Authorization": "Bearer s3cret"})
     _, results, passed = esp32_smoke.run(get, "smoke", minutes=10, expect_battery=False)
     assert not passed and [r.key for r in results if r.status == "differs"] == [key]
+
+
+def test_cloud_uplink_is_off_until_paired(client):
+    import main
+    assert client.get("/api/cloud").json()["paired"] is False
+    # What it would send: plain numbers from the live snapshot.
+    m = main._cloud_metrics()
+    assert any(k.startswith("battery") for k in m) and all(isinstance(v, float) for v in m.values())
+    r = client.post("/api/cloud/pair", json={"code": "ABCD-EFGH"})
+    assert r.status_code == 400 and "CLOUD_URL" in r.json()["detail"]
+    assert client.post("/api/cloud/forget").json() == {"ok": True}

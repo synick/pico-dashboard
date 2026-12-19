@@ -1,0 +1,55 @@
+# The subscription cloud, for a laptop or a small VPS.
+#   python cloud/ca.py init          # once: certificates and secrets
+#   docker compose -f cloud/docker-compose.yml up -d --build
+# API on :8000 (put Caddy in front on a VPS), broker on :8883 (mTLS).
+name: campvan-cloud
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    ports:
+      - "8883:8883"
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mosquitto/acl:/mosquitto/config/acl:ro
+      - ./secrets/broker:/mosquitto/certs:ro
+      - mqtt-data:/mosquitto/data
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    env_file: secrets/cloud.env
+    environment:
+      POSTGRES_USER: cloud
+      POSTGRES_DB: cloud
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "cloud"]
+      interval: 5s
+      retries: 10
+
+  api:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+      mosquitto: { condition: service_started }
+    env_file: secrets/cloud.env
+    environment:
+      CLOUD_DEV: ${CLOUD_DEV:-1}                     # dev sign-in and subscriptions; 0 on a real server
+      PUBLIC_MQTT_HOST: ${PUBLIC_MQTT_HOST:-localhost}
+      PUBLIC_MQTT_PORT: ${PUBLIC_MQTT_PORT:-8883}
+      WATCHDOG_S: ${WATCHDOG_S:-60}
+    # DATABASE_URL needs the generated password, so it's built at start.
+    entrypoint: ["sh", "-c", "export DATABASE_URL=postgresql://cloud:$${POSTGRES_PASSWORD}@db/cloud && exec \"$$@\"", "--"]
+    command: ["uvicorn", "cloudapi.app:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./secrets/ca:/ca:ro
+
+volumes:
+  mqtt-data:
+  db-data:
