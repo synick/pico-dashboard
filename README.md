@@ -406,10 +406,44 @@ keeps out of the repository.
 | `MDNS_ADVERTISE` | true | Announce `_campvan._tcp` over Bonjour so the iPhone app finds the server |
 | `BMS_RATED_AH` | empty | The Bluetooth battery's rated capacity, to show its health (full capacity ÷ rating) |
 | `BMS_PUSH_FROM` | `127.0.0.1,::1` | Addresses allowed to send battery readings (the Bluetooth bridge) |
+| `PICO_DROPOUT_S` | 5 | Seconds without broadcasts that count as a Pico dropout (see below) |
+| `PICO_FRIDGE_KEY` | auto | The fridge's shunt metric; auto = the first current sensor named "Fridge" |
+| `FRIDGE_STEP_A` | 1.5 | A jump this big within 5 s counts as a compressor start |
+| `DIAG_WAN_POLL_S` | 30 | How often the dropout log asks the UMR which feed is in use (0 = never) |
 
 Default alarms (Pico unreachable, battery SoC < 20 %, battery < 12.0 V,
 fresh water < 15 %, waste > 85 %) are written to `alarms.json` the first time
 the device list is read. Change them on the Alarms screen.
+
+## Pico Wi-Fi dropout log
+
+Every time the Pico's broadcasts stop for `PICO_DROPOUT_S` seconds, the
+dashboard writes the gap to `dropouts.jsonl` in the data folder (`/data` in
+Docker), with what was going on around it:
+
+- **Fridge:** the fridge shunt's current over the minute before, and how long
+  before the gap the compressor started (a jump of `FRIDGE_STEP_A`); the
+  Pico's own supply voltage (a dip); the battery's BMS voltage and current
+  during the gap (Bluetooth keeps reporting while the Pico is gone).
+- **Regular intervals:** wall-clock start times and the time since the last
+  gap. Container restarts are logged too, so a gap is never measured across one.
+- **UMR feed:** which feed was in use when the gap began and ended, and every
+  feed change (`wan_change`, logged whether or not the Pico is out), plus
+  whether the router answered at all.
+
+Each time the Pico's device list is read, a `pico_info` line records the
+device count, the module models and the PICO INTERNAL device's properties,
+without its serial, IDs, Wi-Fi name or addresses.
+
+```bash
+docker exec pico-dash python tools/dropout_report.py /data/dropouts.jsonl
+curl http://<host>:8080/api/diagnostics/dropouts     # the same events as JSON
+```
+
+The report lists every gap, then counts how many lined up with a compressor
+start (within 30 s) or a supply dip, whether the gaps fall on whole multiples
+of a fixed period (15 min to 24 h, for a DHCP lease renewal), and how many had
+a feed change within two minutes.
 
 ## Internet feed switching (UMR Ultra)
 

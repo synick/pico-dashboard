@@ -64,6 +64,9 @@ class Device:
     # The hardware module a sensor sits on (prop 4). Kept out of public():
     # only the grouping it implies is shown, as attrs["module"].
     module_uid: int | None = None
+    # PICO INTERNAL's numeric properties, for the dropout log's pico_info
+    # (looking for a hardware revision). Not in public().
+    info_props: dict[int, int] = field(default_factory=dict)
 
     @property
     def key(self) -> str:
@@ -89,8 +92,11 @@ def device_from_properties(device_id: int, props: Properties) -> Device:
     name = strings.get(3, "").strip()
     attrs: dict[str, Any] = {}
 
+    info_props: dict[int, int] = {}
     if type_code == 1 and name == "PICO INTERNAL":
         kind, slots = "pico_internal", PICO_INTERNAL_SLOTS
+        # Left out: prop 4 (the module's hardware id) and prop 7 (differs per device).
+        info_props = {pid: v.signed for pid, v in sorted(values.items()) if pid not in (4, 7)}
     elif kind == "tank":
         cap = _second(values, 7)
         fluid = _second(values, 6)
@@ -132,7 +138,7 @@ def device_from_properties(device_id: int, props: Properties) -> Device:
         name = "System"
 
     return Device(id=device_id, type_code=type_code, kind=kind, name=name,
-                  slots=slots, attrs=attrs, module_uid=module_uid)
+                  slots=slots, attrs=attrs, module_uid=module_uid, info_props=info_props)
 
 
 # Property holding the device a module port feeds, by sensor kind.

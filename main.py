@@ -22,6 +22,7 @@ Endpoints:
   POST /api/setup/reread          re-read the device list (after renaming on the Pico)
   POST /api/pico/reconnect        retry the Pico now and say how it went
   POST /api/bms                   a Bluetooth bridge's battery reading (local only)
+  GET  /api/diagnostics/dropouts  Pico Wi-Fi dropout log (see backend/dropouts.py)
   POST /api/setup/complete | /restart
   WS   /ws                        pushes the snapshot every WS_PUSH_INTERVAL
 """
@@ -31,6 +32,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -46,6 +48,7 @@ from pydantic import BaseModel
 
 from backend.alarms import AlarmEngine
 from backend.discovery import Advertiser
+from backend.dropouts import DropoutMonitor
 from backend.bms import BmsStore, slug
 from backend.history import History
 from backend.metrics import flatten
@@ -82,6 +85,9 @@ settings = Settings(DATA_DIR / "settings.json")
 ENV_PICO_IP = os.getenv("PICO_IP", "")
 bms = BmsStore(rated_ah=float(os.getenv("BMS_RATED_AH")) if os.getenv("BMS_RATED_AH") else None)
 # Who may push battery readings: the bridge runs on the same machine.
+dropouts = DropoutMonitor(DATA_DIR / "dropouts.jsonl")
+# How often to ask the UMR which internet feed is in use (0 = never).
+DIAG_WAN_POLL_S = float(os.getenv("DIAG_WAN_POLL_S", "30"))
 BMS_PUSH_FROM = {h.strip() for h in os.getenv("BMS_PUSH_FROM", "127.0.0.1,::1").split(",") if h.strip()}
 
 _latest: dict[str, Any] = {}
@@ -109,11 +115,35 @@ async def _tick_loop() -> None:
                 history.add({k: v for k, v in metrics.items() if k.startswith("bms.")})
             await history.maybe_flush()
             snap["alarms"] = alarms.active(metrics)
+            if not pico.replay_file:
+                now = time.time()
+                dropouts.observe(now, snap, metrics)
+                dropouts.pico_info(now, pico.discovered_at, _pico_info())
             snap["version"] = APP_VERSION
             _latest = snap
         except Exception:  # keep the loop alive whatever one tick does
             log.exception("tick failed")
         await asyncio.sleep(1.0)
+
+
+def _pico_info() -> dict[str, Any]:
+    """What the device list says about the Pico itself (no serial or addresses)."""
+    internal = next((d for d in pico.devices if d.kind == "pico_internal"), None)
+    return {"devices": len([d for d in pico.devices if d.kind != "null"]),
+            "slots": pico.slots_used,
+            "modules": sorted({d.attrs["module_model"] for d in pico.devices if d.attrs.get("module_model")}),
+            "pico_internal_props": internal.info_props if internal else None}
+
+
+async def _wan_poll_loop() -> None:
+    """Ask the UMR which feed is in use, for the dropout log."""
+    while True:
+        try:
+            status = await get_wan_status()
+        except Exception as exc:  # a poll that fails is itself worth logging
+            status = {"ok": False, "error": str(exc)}
+        dropouts.wan_status(time.time(), status)
+        await asyncio.sleep(DIAG_WAN_POLL_S)
 
 
 async def _broadcast_loop() -> None:
@@ -141,6 +171,10 @@ async def lifespan(app: FastAPI):
     if MDNS_ADVERTISE:
         await advertiser.start()
     tasks = [asyncio.create_task(_tick_loop()), asyncio.create_task(_broadcast_loop())]
+    if not pico.replay_file:
+        dropouts.started()
+        if DIAG_WAN_POLL_S > 0:
+            tasks.append(asyncio.create_task(_wan_poll_loop()))
     log.info("pico-dash started (data in %s)", DATA_DIR)
     try:
         yield
@@ -417,6 +451,11 @@ async def api_bms_push(body: BmsPush, request: Request):
     if sample is None:
         return {"ok": False, "id": bid, "error": bms.batteries[bid].error}
     return {"ok": True, "id": bid, "soc_pct": sample["soc_pct"], "voltage_v": sample["voltage_v"]}
+
+
+@app.get("/api/diagnostics/dropouts")
+async def api_dropouts(limit: int = Query(200, ge=1, le=5000)):
+    return {**dropouts.status(), "events": dropouts.recent(limit)}
 
 
 @app.post("/api/setup/complete")
