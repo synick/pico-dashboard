@@ -65,3 +65,6 @@ dist/
 
 # iOS: the Xcode project is generated from ios/project.yml (xcodegen)
 ios/*.xcodeproj/
+
+# ESP32 prototype: Wi-Fi password and token
+esp32/config.py

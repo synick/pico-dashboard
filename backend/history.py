@@ -59,6 +59,12 @@ class History:
             if prune_before is not None:
                 db.execute("DELETE FROM samples WHERE ts < ?", (int(prune_before),))
 
+    async def add_rows(self, rows: list[tuple[int, str, float]]) -> None:
+        """Store (ts, key, value) rows as they are: readings that carry their
+        own time, e.g. an ESP32's backfill."""
+        if rows:
+            await asyncio.to_thread(self._write, rows, None)
+
     async def query(self, key: str, hours: float, points: int = 300) -> list[list[float]]:
         return await asyncio.to_thread(self._query, key, hours, points)
 

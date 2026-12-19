@@ -205,3 +205,20 @@ def test_bms_push(client, monkeypatch):
     assert metrics["bms.house.soc_pct"]["value"] == 77
     assert metrics["bms.house.cell_delta_mv"]["unit"] == "mV"
     assert metrics["bms.house.problems"]["value"] == 0
+
+
+def test_shadow_push_needs_the_token_and_lands_in_history(client, monkeypatch):
+    import main
+    import time as _t
+    from tools import compare_shadow
+    body = {"device": "XIAO S3", "records": [{"ts": _t.time() - 30, "src": "pico",
+                                              "m": {"battery.28.soc_pct": 50.0}}]}
+    monkeypatch.setattr(main, "SHADOW_TOKEN", "")
+    assert client.post("/api/shadow", json=body).status_code == 403   # off until a token is set
+    monkeypatch.setattr(main, "SHADOW_TOKEN", "s3cret")
+    assert client.post("/api/shadow", json=body, headers={"Authorization": "Bearer nope"}).status_code == 403
+    r = client.post("/api/shadow", json=body, headers={"Authorization": "Bearer s3cret"})
+    assert r.json() == {"ok": True, "rows": 1}
+    assert client.get("/api/shadow").json()["xiao-s3"]["records"] == 1
+    rows = compare_shadow.compare(main.DATA_DIR / "history.db", "xiao-s3", hours=1)
+    assert rows[0]["key"] == "battery.28.soc_pct" and rows[0]["esp_buckets"] == 1

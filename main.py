@@ -23,6 +23,8 @@ Endpoints:
   POST /api/pico/reconnect        retry the Pico now and say how it went
   POST /api/bms                   a Bluetooth bridge's battery reading (local only)
   GET  /api/diagnostics/dropouts  Pico Wi-Fi dropout log (see backend/dropouts.py)
+  POST /api/shadow                an ESP32's readings, stored as esp32.<device>.* (SHADOW_TOKEN)
+  GET  /api/shadow                ESP32s heard, and when
   POST /api/setup/complete | /restart
   WS   /ws                        pushes the snapshot every WS_PUSH_INTERVAL
 """
@@ -30,6 +32,7 @@ Endpoints:
 from __future__ import annotations
 
 import asyncio
+import hmac
 import logging
 import os
 import time
@@ -89,6 +92,11 @@ dropouts = DropoutMonitor(DATA_DIR / "dropouts.jsonl")
 # How often to ask the UMR which internet feed is in use (0 = never).
 DIAG_WAN_POLL_S = float(os.getenv("DIAG_WAN_POLL_S", "30"))
 BMS_PUSH_FROM = {h.strip() for h in os.getenv("BMS_PUSH_FROM", "127.0.0.1,::1").split(",") if h.strip()}
+
+# ESP32 prototypes running side by side send their readings here (see esp32/).
+SHADOW_TOKEN = os.getenv("SHADOW_TOKEN", "")
+SHADOW_MAX_AGE_S = 30 * 86400
+_shadow_seen: dict[str, dict[str, Any]] = {}
 
 _latest: dict[str, Any] = {}
 _ws_clients: set[WebSocket] = set()
@@ -456,6 +464,54 @@ async def api_bms_push(body: BmsPush, request: Request):
 @app.get("/api/diagnostics/dropouts")
 async def api_dropouts(limit: int = Query(200, ge=1, le=5000)):
     return {**dropouts.status(), "events": dropouts.recent(limit)}
+
+
+class ShadowPush(BaseModel):
+    device: str
+    records: list[dict[str, Any]]
+
+
+def shadow_rows(device: str, records: list[dict[str, Any]], now: float) -> list[tuple[int, str, float]]:
+    """An ESP32's records -> history rows keyed esp32.<device>.<metric>."""
+    rows = []
+    for rec in records:
+        ts = rec.get("ts")
+        if not isinstance(ts, (int, float)):
+            ts = now                    # the board had no clock yet
+        if not now - SHADOW_MAX_AGE_S <= ts <= now + 300:
+            continue
+        m = rec.get("m")
+        if not isinstance(m, dict):
+            continue
+        for key, val in m.items():
+            if isinstance(val, (int, float)) and not isinstance(val, bool) and isinstance(key, str) \
+                    and len(key) <= 80:
+                rows.append((int(ts), f"esp32.{device}.{key}", float(val)))
+    return rows
+
+
+@app.post("/api/shadow")
+async def api_shadow_push(body: ShadowPush, request: Request):
+    auth = request.headers.get("authorization", "")
+    if not SHADOW_TOKEN or not hmac.compare_digest(auth, f"Bearer {SHADOW_TOKEN}"):
+        raise HTTPException(status_code=403, detail="set SHADOW_TOKEN in .env and on the board")
+    if len(body.records) > 500:
+        raise HTTPException(status_code=413, detail="at most 500 records at a time")
+    device = slug(body.device)
+    now = time.time()
+    rows = shadow_rows(device, body.records, now)
+    await history.add_rows(rows)
+    seen = _shadow_seen.setdefault(device, {"records": 0})
+    seen.update(last=now, records=seen["records"] + len(body.records),
+                newest=max((r["ts"] for r in body.records if isinstance(r.get("ts"), (int, float))),
+                           default=None))
+    return {"ok": True, "rows": len(rows)}
+
+
+@app.get("/api/shadow")
+async def api_shadow():
+    now = time.time()
+    return {d: {**v, "last_ago": round(now - v["last"], 1)} for d, v in _shadow_seen.items()}
 
 
 @app.post("/api/setup/complete")
