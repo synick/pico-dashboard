@@ -165,9 +165,14 @@ press Stop. Turn it on once the board lives in the van.
 
 ## What's not done yet
 
-- Nothing here has run on a real board yet: the parsers are tested on the
-  Mac against the container (`tests/test_esp32_port.py`), but `main.py`
-  (Wi-Fi, UDP, aioble, the watchdog) needs a first run on each board.
+- Only the ESP32-C3 has run it so far (MicroPython 1.29): Wi-Fi, the Pico's
+  broadcasts, battery reads over Bluetooth and sending to the container all
+  worked together from a cold boot, once Bluetooth came on after Wi-Fi. Its
+  RAM is the limit: after a battery read the shared Wi-Fi/Bluetooth heap can
+  still run low, and the board then restarts itself (readings waiting on
+  flash survive). The XIAO ESP32S3 and the Duinotech ESP32 still need a first
+  run. The parsers are also tested on the Mac against the container
+  (`tests/test_esp32_port.py`).
 - The ESP32 only sends to the MeLE (plain HTTP on the van network). The cloud
   relay (MQTT over TLS) comes later.
 - Barometer history (the Pico's 0xC1 frames), alarms and the dashboard stay
