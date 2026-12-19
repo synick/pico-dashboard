@@ -208,6 +208,12 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
                      "\(Fmt.num(b.voltageV, 2, "V")) · \(Fmt.num(b.currentA, 1, "A")) · \(Fmt.duration(b.timeRemainingS)) left",
                      batterySymbol(b.socPct))
             }
+        case .bms:
+            return s.bms.filter { $0.key == t.id }.map { b in
+                item("\(b.name) \(Fmt.num(b.socPct, 0))%",
+                     "\(Fmt.num(b.voltageV, 2, "V")) · \(Fmt.num(b.currentA, 1, "A"))",
+                     batterySymbol(b.socPct))
+            }
         case .tank:
             return s.tanks.filter { $0.key == t.id }.map { tk in
                 item("\(tk.name) \(Fmt.num(tk.levelPct, 0))%",

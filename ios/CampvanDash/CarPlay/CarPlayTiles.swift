@@ -42,6 +42,18 @@ struct CarTile: Equatable {
                                color: soc < 20 ? .red : soc < 40 ? .orange : .green,
                                fraction: soc / 100, metric: "\(b.key).soc_pct", chartUnit: "%")
             }
+        case .bms:
+            return s.bms.filter { $0.key == t.id }.map { b in
+                let soc = b.socPct ?? 0
+                var detail = [Fmt.num(b.voltageV, 2, "V"), Fmt.num(b.currentA, 1, "A")]
+                if let d = b.cellDeltaMv { detail.append("cells ±\(Fmt.num(d, 0)) mV") }
+                if !b.problems.isEmpty { detail = ["⚠︎ " + b.problems.joined(separator: ", ")] }
+                return CarTile(id: b.key, name: b.name, value: Fmt.num(b.socPct, 0), unit: "%",
+                               detail: b.online ? detail.joined(separator: " · ") : "No Bluetooth reading",
+                               symbol: "battery.100percent.bolt",
+                               color: !b.problems.isEmpty || soc < 20 ? .red : soc < 40 ? .orange : .green,
+                               fraction: soc / 100, metric: "\(b.key).soc_pct", chartUnit: "%")
+            }
         case .tank:
             return s.tanks.filter { $0.key == t.id }.map { tk in
                 let v = tk.levelPct ?? 0

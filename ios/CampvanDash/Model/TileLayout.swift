@@ -4,14 +4,14 @@ import Observation
 /// One thing the dashboard can show: a battery, tank, temperature or
 /// barometer, or a whole section (current sensors, voltages).
 struct Tile: Identifiable, Hashable {
-    enum Kind { case battery, tank, temperature, barometer, currents, voltages }
+    enum Kind { case battery, bms, tank, temperature, barometer, currents, voltages }
     var id: String          // device key, or "section.currents" / "section.voltages"
     var kind: Kind
     var title: String
     var icon: String
 
     /// Wide tiles take a full row on the phone; the rest sit two to a row.
-    var isWide: Bool { kind == .battery || kind == .currents || kind == .voltages }
+    var isWide: Bool { kind == .battery || kind == .bms || kind == .currents || kind == .voltages }
 
     static let currentsID = "section.currents"
     static let voltagesID = "section.voltages"
@@ -20,6 +20,7 @@ struct Tile: Identifiable, Hashable {
     static func available(in s: Snapshot) -> [Tile] {
         var out: [Tile] = []
         out += s.batteries.map { Tile(id: $0.key, kind: .battery, title: "Battery · \($0.name)", icon: "battery.100percent.bolt") }
+        out += s.bms.map { Tile(id: $0.key, kind: .bms, title: "\($0.name) · Bluetooth", icon: "dot.radiowaves.left.and.right") }
         out += s.tanks.map { Tile(id: $0.key, kind: .tank, title: $0.name, icon: "drop.fill") }
         out += s.temperatures.map { Tile(id: $0.key, kind: .temperature, title: $0.name, icon: "thermometer.medium") }
         out += s.barometers.map { Tile(id: $0.key, kind: .barometer, title: $0.name, icon: "barometer") }

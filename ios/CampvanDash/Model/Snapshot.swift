@@ -15,10 +15,12 @@ struct Snapshot: Decodable, Equatable {
     var currents: [CurrentSensor] = []
     var voltages: [VoltageSensor] = []
     var alarms: [ActiveAlarm] = []
+    /// Batteries read over Bluetooth from their own BMS (e.g. Enerdrive B-TEC).
+    var bms: [BmsBattery] = []
 
     enum CodingKeys: String, CodingKey {
         case online, mode, error, version, batteries, tanks, temperatures, barometers,
-             currents, voltages, alarms
+             currents, voltages, alarms, bms
         case lastSeenAgo = "last_seen_ago"
     }
 
@@ -38,6 +40,71 @@ struct Snapshot: Decodable, Equatable {
         currents = c.lenientArray(.currents)
         voltages = c.lenientArray(.voltages)
         alarms = c.lenientArray(.alarms)
+        bms = c.lenientArray(.bms)
+    }
+}
+
+/// A battery's own BMS, read over Bluetooth by the server's bridge.
+struct BmsBattery: Decodable, Equatable, Identifiable {
+    var key: String
+    var name: String
+    var online: Bool = false
+    var ageS: Double?
+    var error: String?
+    var socPct: Double?
+    var voltageV: Double?
+    var currentA: Double?
+    var powerW: Double?
+    var remainingAh: Double?
+    var fullAh: Double?
+    var ratedAh: Double?
+    var cycles: Int?
+    var tempC: Double?
+    var cellsV: [Double] = []
+    var cellDeltaMv: Double?
+    var problems: [String] = []
+    var id: String { key }
+
+    enum CodingKeys: String, CodingKey {
+        case key, name, online, error, cycles, problems
+        case ageS = "age_s", socPct = "soc_pct", voltageV = "voltage_v", currentA = "current_a"
+        case powerW = "power_w", remainingAh = "remaining_ah", fullAh = "full_ah", ratedAh = "rated_ah"
+        case tempC = "temp_c", cellsV = "cells_v", cellDeltaMv = "cell_delta_mv"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        key = try c.decode(String.self, forKey: .key)
+        name = (try? c.decode(String.self, forKey: .name)) ?? "Battery"
+        online = (try? c.decode(Bool.self, forKey: .online)) ?? false
+        ageS = try? c.decode(Double.self, forKey: .ageS)
+        error = try? c.decode(String.self, forKey: .error)
+        socPct = try? c.decode(Double.self, forKey: .socPct)
+        voltageV = try? c.decode(Double.self, forKey: .voltageV)
+        currentA = try? c.decode(Double.self, forKey: .currentA)
+        powerW = try? c.decode(Double.self, forKey: .powerW)
+        remainingAh = try? c.decode(Double.self, forKey: .remainingAh)
+        fullAh = try? c.decode(Double.self, forKey: .fullAh)
+        ratedAh = try? c.decode(Double.self, forKey: .ratedAh)
+        cycles = try? c.decode(Int.self, forKey: .cycles)
+        tempC = try? c.decode(Double.self, forKey: .tempC)
+        cellsV = (try? c.decode([Double].self, forKey: .cellsV)) ?? []
+        cellDeltaMv = try? c.decode(Double.self, forKey: .cellDeltaMv)
+        problems = (try? c.decode([String].self, forKey: .problems)) ?? []
+    }
+
+    /// Health: full capacity as a share of the rating, when the rating is set.
+    var healthPct: Double? {
+        guard let full = fullAh, let rated = ratedAh, rated > 0 else { return nil }
+        return full / rated * 100
+    }
+
+    /// Hours to empty (discharging) or full (charging), from its own numbers.
+    var timeRemainingS: Double? {
+        guard let a = currentA, abs(a) >= 0.1, let rem = remainingAh else { return nil }
+        if a < 0 { return rem / -a * 3600 }
+        guard let full = fullAh else { return nil }
+        return max(full - rem, 0) / a * 3600
     }
 }
 

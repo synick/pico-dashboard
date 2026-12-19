@@ -24,6 +24,8 @@
 		7A42D00A3D689CC781408296 /* CarPlayTileTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 752A8A48103E103E1FA9BE9B /* CarPlayTileTests.swift */; };
 		843E9216ED7010B1171BE8E5 /* Snapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49A4D4D176EBA411E3859FB3 /* Snapshot.swift */; };
 		84DA3F94BC8191C042284B4E /* SetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A613C1AED17DF370ACFC8FD7 /* SetupView.swift */; };
+		8A03C9713D7B8B73E2CCE616 /* BmsBatteryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56BC663604B02928957EE4DB /* BmsBatteryTests.swift */; };
+		A1676A0E0AB8E436E73DFFCF /* BmsCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB54EAEC14CED259348C2ED2 /* BmsCard.swift */; };
 		B11D384A5189942F38411613 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D75884CEEF2E758A299F3439 /* SettingsView.swift */; };
 		BEDEFABCFB4A61702996FBCC /* pico_capture.json in Resources */ = {isa = PBXBuildFile; fileRef = EE87EF0A87D8D66A2F38042B /* pico_capture.json */; };
 		DFEC17A2117CFA457B0B3B80 /* AlarmsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 146DD6085CA8B58468B7C1BC /* AlarmsView.swift */; };
@@ -59,6 +61,7 @@
 		49A4D4D176EBA411E3859FB3 /* Snapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Snapshot.swift; sourceTree = "<group>"; };
 		4E3B80C4D612A2717A059B1C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		52DD44C6F5E0D10A21366B8A /* TileLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TileLayout.swift; sourceTree = "<group>"; };
+		56BC663604B02928957EE4DB /* BmsBatteryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BmsBatteryTests.swift; sourceTree = "<group>"; };
 		57D71EA0C1282218C2E3972D /* ServerFinder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerFinder.swift; sourceTree = "<group>"; };
 		5E44C8FB9FAC88A79E0E0D9D /* CampvanApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CampvanApp.swift; sourceTree = "<group>"; };
 		6A50EE5FCD57B07E87461E9E /* expected_decode.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = expected_decode.json; sourceTree = "<group>"; };
@@ -68,6 +71,7 @@
 		A46AD45A4FAD8DBFD0E9A8A5 /* NetworkView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkView.swift; sourceTree = "<group>"; };
 		A613C1AED17DF370ACFC8FD7 /* SetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupView.swift; sourceTree = "<group>"; };
 		A6151498185E8544AA4DEEA2 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
+		AB54EAEC14CED259348C2ED2 /* BmsCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BmsCard.swift; sourceTree = "<group>"; };
 		C2BDCF1987FFADA9EF9E68BA /* Format.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Format.swift; sourceTree = "<group>"; };
 		CC05A571EC62F3CE77BC59C3 /* PicoDirectClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PicoDirectClient.swift; sourceTree = "<group>"; };
 		D75884CEEF2E758A299F3439 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
@@ -158,6 +162,7 @@
 			children = (
 				146DD6085CA8B58468B7C1BC /* AlarmsView.swift */,
 				062230CE28F86CD152752A0F /* ArrangeTilesView.swift */,
+				AB54EAEC14CED259348C2ED2 /* BmsCard.swift */,
 				3F2F188275407DE6B252386D /* CompanionServerView.swift */,
 				F2D8255994962D5B0CA69F15 /* DashboardView.swift */,
 				E1A36D2D83EC1CCEA0DFB4B0 /* HistoryView.swift */,
@@ -196,6 +201,7 @@
 		D377E78346DBB6B4B0FDC964 /* CampvanDashTests */ = {
 			isa = PBXGroup;
 			children = (
+				56BC663604B02928957EE4DB /* BmsBatteryTests.swift */,
 				752A8A48103E103E1FA9BE9B /* CarPlayTileTests.swift */,
 				6A50EE5FCD57B07E87461E9E /* expected_decode.json */,
 				D8A44CF399195480C0036BDF /* make_expected.py */,
@@ -336,6 +342,7 @@
 			files = (
 				DFEC17A2117CFA457B0B3B80 /* AlarmsView.swift in Sources */,
 				2F9E9E3EDD683D76FC1760FD /* ArrangeTilesView.swift in Sources */,
+				A1676A0E0AB8E436E73DFFCF /* BmsCard.swift in Sources */,
 				FD6776A345B822146F897B4E /* CampvanApp.swift in Sources */,
 				18B37FF604C2CC8113ADAD4D /* CarPlaySceneDelegate.swift in Sources */,
 				F1200BB1113AD6D3B4E3C61C /* CarPlayTiles.swift in Sources */,
@@ -362,6 +369,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				8A03C9713D7B8B73E2CCE616 /* BmsBatteryTests.swift in Sources */,
 				7A42D00A3D689CC781408296 /* CarPlayTileTests.swift in Sources */,
 				FD7CB082CAAF524F2D6B9EF7 /* PicoDecoderTests.swift in Sources */,
 				534DCC0BDFD4F65D9E18332F /* TileLayoutTests.swift in Sources */,

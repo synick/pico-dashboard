@@ -13,6 +13,10 @@ rest), never to the van's monitor directly, so nothing changes on the server.
 - **Dashboard**: battery, tanks, temperatures, barometer, current and voltage
   sensors. Tap any reading for its history (6 h to 30 d). *Arrange tiles*
   (the grid button) reorders and hides tiles, and picks what CarPlay shows.
+- **Bluetooth battery**: a battery's own BMS (Enerdrive B-TEC and other
+  Topband batteries), when the server's Bluetooth bridge reads it: charge,
+  power, time left, temperature, charge cycles, health, and each cell's
+  voltage. Also a CarPlay tile, and its own history.
 - **Alarms**: active alarms with Snooze 5 m / 30 m / Dismiss, and the
   server's alarm rules, which you can edit.
 - **Internet**: the router's feeds, and which one is primary.

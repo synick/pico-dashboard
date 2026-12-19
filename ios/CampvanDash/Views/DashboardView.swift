@@ -67,6 +67,8 @@ struct DashboardView: View {
         switch t.kind {
         case .battery:
             if let b = s.batteries.first(where: { $0.key == t.id }) { BatteryCard(battery: b) }
+        case .bms:
+            if let b = s.bms.first(where: { $0.key == t.id }) { BmsCard(battery: b) }
         case .tank:
             if let tank = s.tanks.first(where: { $0.key == t.id }) { TankTile(tank: tank) }
         case .temperature:
