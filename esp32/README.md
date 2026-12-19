@@ -183,7 +183,7 @@ Fill in a row when a board has been through the stages above.
 
 | Board | MicroPython | Stages 1–7 | Smoke test | Problems found |
 |---|---|---|---|---|
-| ESP32-C3 | 1.29 | 1–5 and 7 fine (up 75 min, Pico fresh, no gaps, heap about 13 KB); 6 fails: `Battery read failed: TimeoutError()` every minute | 19 Dec: Pico readings PASS (25 compared; battery current within 0.22 A over 10 min, voltages within 1 mV), battery FAIL: no readings | Bluetooth before Wi-Fi killed Wi-Fi within a minute; Bluetooth at the first battery connect crashed the controller (`emi.c 164`). Fixed in 062c347. The shared Wi-Fi/Bluetooth heap still runs low after battery reads; the board restarts itself (ba676b5). Battery timeouts: the MeLE's bridge was reading every few seconds, not `--interval 60`, so the battery was never free. |
+| ESP32-C3 | 1.29 | all 7 (19 Dec; up 100 min, Pico fresh, no gaps, heap about 13 KB, battery read every minute) | 19 Dec: PASS, 33 readings compared: Pico values agree to within 0.1 A and 1 mV on average; battery SOC, voltage, temperature and cell voltages identical to the bridge's, current within 0.4 A | Bluetooth before Wi-Fi killed Wi-Fi within a minute; Bluetooth at the first battery connect crashed the controller (`emi.c 164`). Fixed in 062c347. The shared Wi-Fi/Bluetooth heap still runs low after battery reads; the board restarts itself (ba676b5). Battery reads timed out until the MeLE's bridge was set to `--interval 60` and its reads moved clear of the board's (see section 6). |
 | XIAO ESP32S3 | | not run yet | | |
 | Duinotech ESP32 | | not run yet | | |
 
@@ -194,6 +194,11 @@ Fill in a row when a board has been through the stages above.
   board takes its turn `BMS_OFFSET_S` (30 s) into each minute and listens
   for 6 s; the owner's Enerdrive app can still connect in between. A board
   that finds the battery busy logs it and tries the next minute.
+- The bridge's reads fall wherever in the minute its task was started, so
+  restart it on the minute (a second or two before :00) to keep it at
+  about :00–:15, clear of the board's :30. Both then read every minute.
+  Over days it drifts slowly; restart it again if the board starts logging
+  `Battery read failed: TimeoutError()`.
 - Compare, after a day or so (on the MeLE):
 
   ```bash

@@ -52,6 +52,7 @@ TOLERANCE: dict[str, tuple[float, float]] = {
     "current_a": (0.5, 0.05),
     "power_w": (10.0, 0.05),
     "temp_c": (0.5, 0.0),
+    "_mv": (3.0, 0.0),        # whole millivolts (cell spread): 1 or 2 mV apart is one step
     "pressure_mbar": (1.0, 0.0),
     "remaining_ah": (2.0, 0.01),
     "charge_ah": (2.0, 0.01),
@@ -182,7 +183,8 @@ def report(device: str, problems: list[str], results: list[Result], passed: bool
         lines.append(f"  {mark:7} {r.key:40} board {r.board:.3f}  container {r.container:.3f}  "
                      f"diff {r.diff:.3f} (allowed {r.allowed:.3f}; worst minute {r.worst:.3f}, "
                      f"{r.buckets} minutes)")
-    missing = [r.key for r in results if r.status == "missing"]
+    # The board sends a battery's problems as a list in its record, not as a reading.
+    missing = [r.key for r in results if r.status == "missing" and not r.key.endswith(".problems")]
     out = [f"ESP32 smoke test: {device}"]
     out += [f"PROBLEM: {p}" for p in problems]
     if lines:

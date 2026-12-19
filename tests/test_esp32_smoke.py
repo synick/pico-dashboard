@@ -103,6 +103,10 @@ def test_failed_battery_reads_are_not_battery_readings():
     assert not passed and any("no battery readings" in p for p in problems)
 
 
+def test_cell_spread_in_whole_millivolts():
+    assert s.tolerance("bms.house.cell_delta_mv", 1.8) == 3.0 * s.BMS_FACTOR
+
+
 def test_tolerances():
     assert s.tolerance("battery.28.voltage_v", 13.2) == 0.05
     assert s.tolerance("current.1.current_a", 40.0) == 2.0           # 5 % of a big current
