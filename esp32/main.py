@@ -251,6 +251,15 @@ async def bms_task(out):
     if not (aioble and config.BMS_ADDRESS):
         log("Battery: not configured")
         return
+    # Bluetooth on once, after Wi-Fi has connected, and left on. Tested on the
+    # ESP32-C3 (MicroPython 1.29): switched on before Wi-Fi connected, Wi-Fi
+    # died within a minute; switched on by the first connect, the controller
+    # asserted (emi.c 164). Wi-Fi first, then Bluetooth, runs both fine.
+    while not wlan.isconnected():
+        await asyncio.sleep(1)
+    await asyncio.sleep(2)
+    bluetooth.BLE().active(True)
+    log("Bluetooth on")
     while True:
         # Wait for our slot in the minute, so we don't collide with the bridge.
         now = clock.now()
