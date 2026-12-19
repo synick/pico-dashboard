@@ -90,8 +90,8 @@ class Vultr:
         sys.exit(f"no plan {plan_id!r}")
 
     def os_id(self, name: str) -> int:
-        for o in self.list("/os", "os"):
-            if o["name"] == name:
+        for o in self.list("/os", "os"):     # e.g. "Debian 13 x64 (trixie)"
+            if o["name"] == name or o["name"].startswith(name + " ("):
                 return o["id"]
         sys.exit(f"no OS image {name!r}")
 
