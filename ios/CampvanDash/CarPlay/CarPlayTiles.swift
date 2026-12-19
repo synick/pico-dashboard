@@ -20,7 +20,7 @@ struct CarTile: Equatable {
     var chartUnit: String
 
     static func == (a: CarTile, b: CarTile) -> Bool {
-        a.id == b.id && a.value == b.value && a.detail == b.detail && a.fraction == b.fraction
+        a.id == b.id && a.value == b.value && a.detail == b.detail && a.fraction == b.fraction && a.color == b.color
     }
 
     /// The tiles to show, in the order and selection made on the phone
@@ -30,58 +30,94 @@ struct CarTile: Equatable {
         LayoutStore.shared.visible(.carPlay, s).flatMap { tiles(for: $0, in: s) }
     }
 
+    /// Colour for a reading with no value: grey, so a gap never looks like an alarm.
+    static let noData = Color.gray
+
+    /// The detail line's parts, each kept on one line ("21 h 52 m left" never
+    /// splits into "21 h" / "52 m left"); the line wraps only between parts.
+    static func detailLine(_ parts: [String?]) -> String {
+        parts.compactMap { $0 }.filter { !$0.isEmpty }
+            .map { $0.replacingOccurrences(of: " ", with: "\u{00A0}") }
+            .joined(separator: " · ")
+    }
+
     static func tiles(for t: Tile, in s: Snapshot) -> [CarTile] {
         switch t.kind {
         case .battery:
             return s.batteries.filter { $0.key == t.id }.map { b in
-                let soc = b.socPct ?? 0
-                let time = b.timeRemainingS.map { Fmt.duration($0) + (b.state == "charging" ? " to full" : " left") }
-                return CarTile(id: b.key, name: b.name, value: Fmt.num(b.socPct, 0), unit: "%",
-                               detail: [Fmt.num(b.voltageV, 2, "V"), Fmt.num(b.currentA, 1, "A"), time]
-                                   .compactMap { $0 }.joined(separator: " · "),
-                               symbol: "battery.100percent.bolt",
+                let time = b.timeRemainingS.flatMap { $0 > 0 ? $0 : nil }
+                    .map { Fmt.duration($0) + (b.state == "charging" ? " to full" : " left") }
+                let detail = detailLine([b.voltageV.map { Fmt.num($0, 2, "V") },
+                                         b.currentA.map { Fmt.num($0, 1, "A") }, time])
+                guard let soc = b.socPct else {
+                    return CarTile(id: b.key, name: b.name, value: "–", unit: "%",
+                                   detail: detail.isEmpty ? "No reading" : detail,
+                                   symbol: "battery.0percent", color: noData, fraction: nil,
+                                   metric: "\(b.key).soc_pct", chartUnit: "%")
+                }
+                return CarTile(id: b.key, name: b.name, value: Fmt.num(soc, 0), unit: "%",
+                               detail: detail, symbol: "battery.100percent.bolt",
                                color: soc < 20 ? .red : soc < 40 ? .orange : .green,
                                fraction: soc / 100, metric: "\(b.key).soc_pct", chartUnit: "%")
             }
         case .bms:
             return s.bms.filter { $0.key == t.id }.map { b in
-                let soc = b.socPct ?? 0
-                var detail = [Fmt.num(b.voltageV, 2, "V"), Fmt.num(b.currentA, 1, "A")]
-                if let d = b.cellDeltaMv { detail.append("cells ±\(Fmt.num(d, 0)) mV") }
-                if !b.problems.isEmpty { detail = ["⚠︎ " + b.problems.joined(separator: ", ")] }
-                return CarTile(id: b.key, name: b.name, value: Fmt.num(b.socPct, 0), unit: "%",
-                               detail: b.online ? detail.joined(separator: " · ") : "No Bluetooth reading",
-                               symbol: "battery.100percent.bolt",
-                               color: !b.problems.isEmpty || soc < 20 ? .red : soc < 40 ? .orange : .green,
-                               fraction: soc / 100, metric: "\(b.key).soc_pct", chartUnit: "%")
+                let soc = b.socPct
+                let detail: String
+                let color: Color
+                if !b.online {
+                    // The server keeps the last reading: show it, greyed, with its age.
+                    let age = b.ageS.flatMap { $0 > 0 ? Fmt.duration($0) : nil }
+                    detail = age.map { "No Bluetooth reading for \($0)" } ?? "No Bluetooth reading"
+                    color = noData
+                } else if !b.problems.isEmpty {
+                    detail = "⚠︎ " + b.problems.joined(separator: ", ")
+                    color = .red
+                } else {
+                    detail = detailLine([b.voltageV.map { Fmt.num($0, 2, "V") },
+                                         b.currentA.map { Fmt.num($0, 1, "A") },
+                                         b.cellDeltaMv.map { "cells ±\(Fmt.num($0, 0)) mV" }])
+                    color = soc.map { $0 < 20 ? .red : $0 < 40 ? .orange : .green } ?? noData
+                }
+                return CarTile(id: b.key, name: b.name, value: Fmt.num(soc, 0), unit: "%",
+                               detail: detail, symbol: "battery.100percent.bolt", color: color,
+                               fraction: soc.map { $0 / 100 }, metric: "\(b.key).soc_pct", chartUnit: "%")
             }
         case .tank:
             return s.tanks.filter { $0.key == t.id }.map { tk in
-                let v = tk.levelPct ?? 0
+                let volume = tk.volumeL != nil && tk.capacityL != nil
+                    ? "\(Fmt.num(tk.volumeL, 0)) of \(Fmt.num(tk.capacityL, 0)) L" : nil
+                let detail = detailLine([tk.fluidLabel, volume])
+                guard let v = tk.levelPct else {
+                    return CarTile(id: tk.key, name: tk.name, value: "–", unit: "%", detail: detail,
+                                   symbol: tk.fillsUp ? "drop.triangle" : "drop.fill", color: noData,
+                                   fraction: nil, metric: "\(tk.key).level_pct", chartUnit: "%")
+                }
                 let warn = tk.fillsUp ? v > 85 : v < 15
-                return CarTile(id: tk.key, name: tk.name, value: Fmt.num(tk.levelPct, 0), unit: "%",
-                               detail: "\(tk.fluidLabel) · \(Fmt.num(tk.volumeL, 0)) of \(Fmt.num(tk.capacityL, 0)) L",
+                return CarTile(id: tk.key, name: tk.name, value: Fmt.num(v, 0), unit: "%", detail: detail,
                                symbol: tk.fillsUp ? "drop.triangle" : "drop.fill",
                                color: warn ? .red : .blue, fraction: v / 100,
                                metric: "\(tk.key).level_pct", chartUnit: "%")
             }
         case .temperature:
             return s.temperatures.filter { $0.key == t.id }.map {
-                CarTile(id: $0.key, name: $0.name, value: Fmt.num($0.tempC, 1), unit: "°C", detail: "Temperature",
-                        symbol: "thermometer.medium", color: .orange, fraction: nil,
+                CarTile(id: $0.key, name: $0.name, value: Fmt.num($0.tempC, 1), unit: "°C",
+                        detail: $0.tempC == nil ? "No reading" : "Temperature",
+                        symbol: "thermometer.medium", color: $0.tempC == nil ? noData : .orange, fraction: nil,
                         metric: "\($0.key).temp_c", chartUnit: "°C")
             }
         case .barometer:
             return s.barometers.filter { $0.key == t.id }.map {
                 CarTile(id: $0.key, name: $0.name, value: Fmt.num($0.pressureMbar, 0), unit: "mbar",
-                        detail: Fmt.trend($0.trendMbarH), symbol: "barometer", color: .teal, fraction: nil,
+                        detail: $0.pressureMbar == nil ? "No reading" : detailLine([Fmt.trend($0.trendMbarH)]),
+                        symbol: "barometer", color: $0.pressureMbar == nil ? noData : .teal, fraction: nil,
                         metric: "\($0.key).pressure_mbar", chartUnit: "mbar")
             }
         case .currents:
             return s.currents.map { c in
                 CarTile(id: c.key, name: c.name, value: Fmt.num(c.currentA, 1), unit: "A",
-                        detail: c.powerW.map { Fmt.num($0, 0, "W") } ?? "Current",
-                        symbol: "bolt.horizontal", color: .yellow, fraction: nil,
+                        detail: c.currentA == nil ? "No reading" : c.powerW.map { Fmt.num($0, 0, "W") } ?? "Current",
+                        symbol: "bolt.horizontal", color: c.currentA == nil ? noData : .yellow, fraction: nil,
                         metric: "\(c.key).current_a", chartUnit: "A")
             }
         case .voltages:

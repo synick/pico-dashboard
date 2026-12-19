@@ -276,7 +276,8 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         case .bms:
             return s.bms.filter { $0.key == t.id }.map { b in
                 item("\(b.name) \(Fmt.num(b.socPct, 0))%",
-                     "\(Fmt.num(b.voltageV, 2, "V")) · \(Fmt.num(b.currentA, 1, "A"))",
+                     b.online ? "\(Fmt.num(b.voltageV, 2, "V")) · \(Fmt.num(b.currentA, 1, "A"))"
+                              : "No Bluetooth reading",
                      batterySymbol(b.socPct))
             }
         case .tank:

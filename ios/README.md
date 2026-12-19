@@ -90,9 +90,23 @@ Open `CampvanDash.xcodeproj`, pick an iPhone simulator, then Run. In the app,
 set Settings → server to `http://localhost:8081` while the replay server runs
 (the "campvan-dash (replay capture)" launch config).
 
-CarPlay: in Simulator.app choose I/O → External Displays → CarPlay. Simulator
-builds always carry the CarPlay entitlement, so this works before Apple
-approves it.
+CarPlay: up to Xcode 26, in Simulator.app choose I/O → External Displays →
+CarPlay. Simulator builds always carry the CarPlay entitlement, so this works
+before Apple approves it.
+
+Xcode 27 replaced Simulator.app with Device Hub, and its Device → CarPlay
+Simulator works only with a real iPhone on a USB cable (a known issue in the
+Xcode 27 release notes). Without one, look at the CarPlay art instead:
+`CarPlayGalleryTests` draws every kind of tile (normal readings, low,
+charging, missing and offline) and the 24-hour charts at CarPlay's sizes:
+
+    cd ios && TEST_RUNNER_CAMPVAN_PREVIEW_DIR=/tmp/carplay xcodebuild test \
+      -project CampvanDash.xcodeproj -scheme CampvanDash \
+      -destination 'platform=iOS Simulator,name=iPhone 18 Pro' \
+      -only-testing:CampvanDashTests/CarPlayGalleryTests
+
+It writes one PNG per tile and `gallery.png` with them all (also attached to
+the test result in Xcode). `docs/carplay-tiles.png` is a copy.
 
 ## TestFlight (internal testing)
 

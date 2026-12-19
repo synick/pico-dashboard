@@ -136,9 +136,11 @@ sensor, with the Pico on a router's network.
 - An actual Raspberry Pi. The image builds and runs on arm64 (tested on a
   Mac), the same architecture as a Pi 4 or 5 on 64-bit Raspberry Pi OS.
 - The iPhone app's CarPlay screens on a real screen. Tests check what each
-  CarPlay tab shows (`ios/PicoDashTests`), but they haven't been seen in
-  Apple's CarPlay Simulator or a car, and a real car needs Apple's CarPlay
-  driving-task entitlement.
+  CarPlay tab shows, and draw every tile and chart at CarPlay's sizes
+  (`ios/CampvanDashTests`, see [docs/carplay-tiles.png](docs/carplay-tiles.png)),
+  but Apple's template layout around them hasn't been seen: Xcode 27's iOS
+  Simulator has no CarPlay display, CarPlay Simulator needs a real iPhone,
+  and a real iPhone or car needs Apple's CarPlay driving-task entitlement.
 
 **Not supported**
 

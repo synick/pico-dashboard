@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		18B37FF604C2CC8113ADAD4D /* CarPlaySceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84403DE8FEB44A8CAF5367A8 /* CarPlaySceneDelegate.swift */; };
+		2846C97716B21966EF59D203 /* CarPlayGalleryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3D71384C7F00F48C0492803 /* CarPlayGalleryTests.swift */; };
 		2F9E9E3EDD683D76FC1760FD /* ArrangeTilesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 062230CE28F86CD152752A0F /* ArrangeTilesView.swift */; };
 		30379FAA16EC11DDFD91D27B /* make_expected.py in Resources */ = {isa = PBXBuildFile; fileRef = D8A44CF399195480C0036BDF /* make_expected.py */; };
 		34C748C5E2C0EDD3FD9C14F1 /* CompanionServerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F2F188275407DE6B252386D /* CompanionServerView.swift */; };
@@ -72,6 +73,7 @@
 		A613C1AED17DF370ACFC8FD7 /* SetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupView.swift; sourceTree = "<group>"; };
 		A6151498185E8544AA4DEEA2 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
 		AB54EAEC14CED259348C2ED2 /* BmsCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BmsCard.swift; sourceTree = "<group>"; };
+		B3D71384C7F00F48C0492803 /* CarPlayGalleryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarPlayGalleryTests.swift; sourceTree = "<group>"; };
 		C2BDCF1987FFADA9EF9E68BA /* Format.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Format.swift; sourceTree = "<group>"; };
 		CC05A571EC62F3CE77BC59C3 /* PicoDirectClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PicoDirectClient.swift; sourceTree = "<group>"; };
 		D75884CEEF2E758A299F3439 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
@@ -202,6 +204,7 @@
 			isa = PBXGroup;
 			children = (
 				56BC663604B02928957EE4DB /* BmsBatteryTests.swift */,
+				B3D71384C7F00F48C0492803 /* CarPlayGalleryTests.swift */,
 				752A8A48103E103E1FA9BE9B /* CarPlayTileTests.swift */,
 				6A50EE5FCD57B07E87461E9E /* expected_decode.json */,
 				D8A44CF399195480C0036BDF /* make_expected.py */,
@@ -370,6 +373,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				8A03C9713D7B8B73E2CCE616 /* BmsBatteryTests.swift in Sources */,
+				2846C97716B21966EF59D203 /* CarPlayGalleryTests.swift in Sources */,
 				7A42D00A3D689CC781408296 /* CarPlayTileTests.swift in Sources */,
 				FD7CB082CAAF524F2D6B9EF7 /* PicoDecoderTests.swift in Sources */,
 				534DCC0BDFD4F65D9E18332F /* TileLayoutTests.swift in Sources */,
