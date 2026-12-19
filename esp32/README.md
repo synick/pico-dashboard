@@ -167,8 +167,10 @@ python3 tools/esp32_smoke.py --server http://<mele-address>:8080 --device esp32-
 
 It says whether the container has heard the board recently, then compares
 each reading the board sent with the container's own over the same minutes:
-the Pico's numbers should agree closely, the battery's within a few per cent
-(the two read it at different moments). It ends in `PASS` or `FAIL` with the
+the averages of the Pico's numbers should agree closely, the battery's
+within a few per cent (the two read it at different moments). A single
+minute can differ more when a load switches on or off: it's shown as the
+worst minute, but only the averages decide. It ends in `PASS` or `FAIL` with the
 reason. Add `--no-battery` for a board without `BMS_ADDRESS`.
 
 Last, turn the watchdog on (`WATCHDOG = True`), copy `config.py` again,
@@ -181,7 +183,7 @@ Fill in a row when a board has been through the stages above.
 
 | Board | MicroPython | Stages 1–7 | Smoke test | Problems found |
 |---|---|---|---|---|
-| ESP32-C3 | 1.29 | all, Wi-Fi first then Bluetooth | not run yet | Bluetooth before Wi-Fi killed Wi-Fi within a minute; Bluetooth at the first battery connect crashed the controller (`emi.c 164`). Fixed in 062c347. The shared Wi-Fi/Bluetooth heap still runs low after battery reads; the board restarts itself (ba676b5). |
+| ESP32-C3 | 1.29 | 1–5 and 7 fine (up 75 min, Pico fresh, no gaps, heap about 13 KB); 6 fails: `Battery read failed: TimeoutError()` every minute | 19 Dec: Pico readings PASS (25 compared; battery current within 0.22 A over 10 min, voltages within 1 mV), battery FAIL: no readings | Bluetooth before Wi-Fi killed Wi-Fi within a minute; Bluetooth at the first battery connect crashed the controller (`emi.c 164`). Fixed in 062c347. The shared Wi-Fi/Bluetooth heap still runs low after battery reads; the board restarts itself (ba676b5). Battery timeouts: the MeLE's bridge was reading every few seconds, not `--interval 60`, so the battery was never free. |
 | XIAO ESP32S3 | | not run yet | | |
 | Duinotech ESP32 | | not run yet | | |
 

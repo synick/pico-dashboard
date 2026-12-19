@@ -9,9 +9,13 @@ container over HTTP (no database access needed, so it runs from a laptop):
   1. /api/shadow: has the board posted in the last --stale seconds?
   2. /api/metrics: which readings does the container have now?
   3. /api/history, for each one: the board's and the container's averages
-     over the same time buckets in the last --minutes, within a tolerance
-     that suits the reading (exact enough for the Pico's own numbers, wider
-     for the battery, which the two read at different moments).
+     over the same time buckets in the last --minutes. The two averages over
+     those minutes must agree within a tolerance that suits the reading
+     (close for the Pico's own numbers, wider for the battery, which the two
+     read at different moments): a decoding or scaling mistake shows up there.
+     Single buckets can differ more when a load switches on or off within a
+     minute, since the two sample at different moments: the worst one is
+     shown, but doesn't fail the test.
 
     python tools/esp32_smoke.py --server http://<mele-address>:8080 --device esp32-xiao
 
@@ -77,9 +81,10 @@ class Result:
     status: str            # "ok", "differs", "missing", "no ref"
     board: float | None = None
     container: float | None = None
-    diff: float | None = None
+    diff: float | None = None          # difference between the two averages over the buckets compared
     allowed: float | None = None
     buckets: int = 0
+    worst: float | None = None         # largest single-bucket difference, for information
 
 
 def device_slug(name: str) -> str:
@@ -113,16 +118,16 @@ def compare_key(get: Get, device: str, key: str, now_value: float, minutes: floa
         last = board[max(board)]
         allowed = tolerance(key, now_value)
         diff = abs(last - now_value)
-        return Result(key, "ok" if diff <= allowed else "differs", last, now_value, diff, allowed, 1)
+        return Result(key, "ok" if diff <= allowed else "differs", last, now_value, diff, allowed, 1, diff)
     both = sorted(set(board) & set(ref))
     if not both:
         return Result(key, "no ref", board=board[max(board)], container=now_value)
-    diffs = [abs(board[b] - ref[b]) for b in both]
-    worst = max(range(len(both)), key=lambda i: diffs[i])
-    b = both[worst]
-    allowed = tolerance(key, ref[b])
-    return Result(key, "ok" if diffs[worst] <= allowed else "differs", board[b], ref[b], diffs[worst],
-                  allowed, len(both))
+    board_avg = sum(board[b] for b in both) / len(both)
+    ref_avg = sum(ref[b] for b in both) / len(both)
+    diff = abs(board_avg - ref_avg)
+    allowed = tolerance(key, ref_avg)
+    return Result(key, "ok" if diff <= allowed else "differs", board_avg, ref_avg, diff, allowed,
+                  len(both), max(abs(board[b] - ref[b]) for b in both))
 
 
 def run(get: Get, device: str, minutes: float = 10, stale_s: float = 90,
@@ -155,9 +160,12 @@ def run(get: Get, device: str, minutes: float = 10, stale_s: float = 90,
         problems.append(f"no Pico readings from {device} in the last {minutes:.0f} min: "
                         "the board's log should say 'Pico heard at …' and 'Pico: N devices'.")
     if expect_battery and any(k.startswith("bms.") for k in numeric) \
-            and not any(r.key.startswith("bms.") for r in sent):
+            and not any(r.key.startswith("bms.") and not r.key.endswith(".online") for r in sent):
+        # The board sends bms.<id>.online = 0 when a read fails: that's not a reading.
         problems.append(f"no battery readings from {device}: check BMS_ADDRESS and BMS_ID on the board "
-                        "(BMS_ID must match the container's bms.<id>), and its log for 'Battery:' lines.")
+                        "(BMS_ID must match the container's bms.<id>), and its log for 'Battery:' lines. "
+                        "'Battery read failed: TimeoutError' every minute usually means the MeLE's "
+                        "Bluetooth bridge holds the battery: run it with --interval 60.")
     passed = not problems and not any(r.status == "differs" for r in results)
     return problems, results, passed
 
@@ -172,7 +180,8 @@ def report(device: str, problems: list[str], results: list[Result], passed: bool
             continue
         mark = "ok" if r.status == "ok" else "DIFFERS"
         lines.append(f"  {mark:7} {r.key:40} board {r.board:.3f}  container {r.container:.3f}  "
-                     f"diff {r.diff:.3f} (allowed {r.allowed:.3f}, {r.buckets} buckets)")
+                     f"diff {r.diff:.3f} (allowed {r.allowed:.3f}; worst minute {r.worst:.3f}, "
+                     f"{r.buckets} minutes)")
     missing = [r.key for r in results if r.status == "missing"]
     out = [f"ESP32 smoke test: {device}"]
     out += [f"PROBLEM: {p}" for p in problems]
