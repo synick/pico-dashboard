@@ -49,6 +49,15 @@ ls /dev/cu.*
   or WCH "CH34x"), allow it in System Settings → Privacy & Security, and
   replug. If flashing stalls at "Connecting…", hold **BOOT** (IO0) until it
   starts.
+- **ESP32-C3 boards** (USB-C, e.g. a XIAO ESP32C3 or a "C3 SuperMini"): most
+  use the C3's own USB port (USB serial/JTAG on GPIO 18/19), so no driver is
+  needed and it shows up as `/dev/cu.usbmodem…`. Boards with a separate
+  USB-serial chip show up as `/dev/cu.usbserial-…` instead, as above. For the
+  first flash, or if flashing stalls at "Connecting…", put it in its
+  bootloader: hold **BOOT** (GPIO 9), plug it in (or press **RESET**), let go.
+  The C3 has too little RAM to run Wi-Fi, Bluetooth, the Pico's broadcasts
+  and MicroPython comfortably together: `main.py` restarts it when the shared
+  Wi-Fi/Bluetooth heap runs low (see the comments near the top of `main.py`).
 
 ## 3. Flash MicroPython
 
@@ -58,6 +67,9 @@ Download the latest **stable .bin** for each board from micropython.org:
   **SPIRAM_OCT** variant (the XIAO has 8 MB octal PSRAM)
 - Duinotech ESP32: <https://micropython.org/download/ESP32_GENERIC/> (the
   plain build; the SPIRAM one only if the board has PSRAM)
+- ESP32-C3: <https://micropython.org/download/ESP32_GENERIC_C3/> (one build
+  for all C3 boards with 4 MB flash or more, chip revision 3 or newer; tested
+  here with v1.29.0)
 
 Then, with the port from step 2 (note the different start address):
 
@@ -77,6 +89,16 @@ esptool --chip esp32 --port /dev/cu.usbserial-XXXX erase_flash
 esptool --chip esp32 --port /dev/cu.usbserial-XXXX write_flash -z 0x1000 ESP32_GENERIC-xxxx.bin
 ```
 
+```bash
+esptool --chip esp32c3 --port /dev/cu.usbmodemXXXX erase_flash
+```
+
+```bash
+esptool --chip esp32c3 --port /dev/cu.usbmodemXXXX --baud 460800 write_flash -z 0x0 ESP32_GENERIC_C3-xxxx.bin
+```
+
+The S3 and C3 start at `0x0`, the classic ESP32 at `0x1000`. If the C3's
+write fails partway, leave out `--baud 460800` to use the slower default.
 (Newer esptool versions also accept `erase-flash` / `write-flash`.) Press
 **RESET** after flashing. Thonny: Tools → Options → Interpreter →
 "MicroPython (ESP32)", pick the port; the console should show `>>>`.
