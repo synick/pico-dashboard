@@ -1,8 +1,9 @@
 import CarPlay
 import UIKit
 
-/// CarPlay "driving task" scene: read-only lists of the van's readings, plus
-/// an alert with Snooze / Dismiss when an alarm goes off.
+/// CarPlay "driving task" scene: the van's readings as tiles (iOS 26+; a
+/// list before that), chosen and ordered on the phone. Touching a tile opens
+/// its last 24 hours. An alert offers Snooze / Dismiss when an alarm goes off.
 ///
 /// Driving-task apps may only use Apple's templates, at most two levels deep,
 /// and should not update the screen too often, so lists refresh every 3 s.
@@ -12,6 +13,11 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     private let vanList = CPListTemplate(title: "Van", sections: [])
     private let alarmList = CPListTemplate(title: "Alarms", sections: [])
     private var lastRender = Date.distantPast
+    private var currentTiles: [CarTile] = []
+    private var detailTile: CarTile?
+    private var detailTemplate: CPListTemplate?
+    private var detailPoints: [[Double]]?
+    private var detailMessage: String?
     private var pending: Task<Void, Never>?
     private var store: DashStore { .shared }
 
@@ -65,12 +71,16 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
                                                        "exclamationmark.triangle")]))
         }
 
-        // The order and choice of rows come from the phone (Arrange tiles).
-        // Rows have no tap handlers: the van list is display-only.
-        let rows: [CPListItem] = LayoutStore.shared.visible(.carPlay, s).flatMap { carPlayItems($0, s) }
-        if !rows.isEmpty { sections.append(CPListSection(items: rows)) }
+        // The order and choice of tiles come from the phone (Arrange tiles).
+        if #available(iOS 26.0, *) {
+            sections += tileSections(s)
+        } else {
+            let rows: [CPListItem] = LayoutStore.shared.visible(.carPlay, s).flatMap { carPlayItems($0, s) }
+            if !rows.isEmpty { sections.append(CPListSection(items: rows)) }
+        }
 
         vanList.updateSections(sections)
+        refreshDetail()
 
         let alarms = s.alarms.map { a -> CPListItem in
             let li = item(a.label, "Now \(Fmt.num(a.value, 1, a.unit ?? ""))", "bell.badge.fill")
@@ -82,6 +92,112 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         }
         alarmList.updateSections(alarms.isEmpty ? [] : [CPListSection(items: alarms)])
         alarmList.tabTitle = alarms.isEmpty ? "Alarms" : "Alarms (\(alarms.count))"
+    }
+
+    // MARK: - Tiles (iOS 26+)
+
+    /// Card tiles, up to CPMaximumNumberOfGridImages per row, wrapping onto
+    /// more lines. Touching one opens its detail screen.
+    @available(iOS 26.0, *)
+    private func tileSections(_ s: Snapshot) -> [CPListSection] {
+        let tiles = CarTile.build(s)
+        currentTiles = tiles
+        guard !tiles.isEmpty else { return [] }
+        let size = CPListImageRowItemCardElement.maximumFullHeightImageSize
+        let scale = carScale
+        let perRow = max(1, Int(CPMaximumNumberOfGridImages))
+        var rows: [CPListImageRowItem] = []
+        for start in stride(from: 0, to: tiles.count, by: perRow) {
+            let chunk = Array(tiles[start..<min(start + perRow, tiles.count)])
+            let cards = chunk.map { t in
+                CPListImageRowItemCardElement(image: CarPlayArt.tileImage(t, size: size, scale: scale),
+                                              showsImageFullHeight: true, title: t.name,
+                                              subtitle: t.detail, tintColor: nil)
+            }
+            let row = CPListImageRowItem(text: nil, cardElements: cards, allowsMultipleLines: true)
+            row.listImageRowHandler = { [weak self] _, index, done in
+                if chunk.indices.contains(index) { self?.showDetail(chunk[index]) }
+                done()
+            }
+            rows.append(row)
+        }
+        return [CPListSection(items: rows)]
+    }
+
+    private var carScale: CGFloat {
+        let s = interfaceController?.carTraitCollection.displayScale ?? 2
+        return s > 0 ? s : 2
+    }
+
+    // MARK: - Tile detail: the last 24 hours
+
+    @available(iOS 26.0, *)
+    private func showDetail(_ t: CarTile) {
+        guard let ic = interfaceController else { return }
+        let detail = CPListTemplate(title: t.name, sections: [])
+        detailTile = t
+        detailTemplate = detail
+        detailPoints = nil
+        detailMessage = "Loading the last 24 hours…"
+        updateDetail()
+        ic.pushTemplate(detail, animated: true, completion: nil)
+        let metric = t.metric
+        Task { [weak self] in
+            do {
+                let h = try await DashStore.shared.history(key: metric, hours: 24, points: 240)
+                guard let self, self.detailTile?.id == t.id else { return }
+                self.detailPoints = h.points
+                self.detailMessage = h.points.count < 2 ? "No history yet for the last 24 hours." : nil
+            } catch {
+                guard let self, self.detailTile?.id == t.id else { return }
+                self.detailMessage = DashStore.shared.isDirect
+                    ? "History needs the companion server."
+                    : "Couldn't load history: \(error.localizedDescription)"
+            }
+            self?.updateDetail()
+        }
+    }
+
+    /// Keep the open detail screen's "Now" value current.
+    private func refreshDetail() {
+        guard #available(iOS 26.0, *), let t = detailTile,
+              let fresh = currentTiles.first(where: { $0.id == t.id }), fresh != t else { return }
+        detailTile = fresh
+        updateDetail()
+    }
+
+    @available(iOS 26.0, *)
+    private func updateDetail() {
+        guard let t = detailTile, let detail = detailTemplate,
+              interfaceController?.templates.contains(where: { $0 === detail }) ?? true else {
+            detailTile = nil; detailTemplate = nil
+            return
+        }
+        // The largest image CarPlay lists allow is a square grid element.
+        let size = CPListImageRowItemGridElement.maximumImageSize
+        let image: UIImage
+        var caption = "Last 24 hours"
+        if let pts = detailPoints, pts.count >= 2 {
+            image = CarPlayArt.chartImage(pts, unit: t.chartUnit, color: t.color, size: size, scale: carScale)
+            if let st = SeriesStats(pts) {
+                caption += " · low \(Fmt.num(st.low, 1)), high \(Fmt.num(st.high, 1)) \(t.chartUnit)"
+            }
+        } else {
+            image = CarPlayArt.messageImage(detailMessage ?? "", size: size, scale: carScale)
+        }
+        let chart = CPListImageRowItem(text: caption, gridElements: [CPListImageRowItemGridElement(image: image)],
+                                       allowsMultipleLines: false)
+        var rows: [CPListItem] = [CPListItem(text: "Now: \(t.value) \(t.unit)", detailText: t.detail,
+                                             image: UIImage(systemName: t.symbol))]
+        if let pts = detailPoints, let st = SeriesStats(pts) {
+            rows.append(CPListItem(text: "24 h low: \(Fmt.num(st.low, 1)) \(t.chartUnit)", detailText: nil,
+                                   image: UIImage(systemName: "arrow.down")))
+            rows.append(CPListItem(text: "24 h high: \(Fmt.num(st.high, 1)) \(t.chartUnit)", detailText: nil,
+                                   image: UIImage(systemName: "arrow.up")))
+            rows.append(CPListItem(text: "Average: \(Fmt.num(st.average, 1)) \(t.chartUnit)", detailText: nil,
+                                   image: UIImage(systemName: "equal")))
+        }
+        detail.updateSections([CPListSection(items: [chart]), CPListSection(items: rows)])
     }
 
     private func carPlayItems(_ t: Tile, _ s: Snapshot) -> [CPListItem] {

@@ -42,7 +42,7 @@ struct ArrangeTilesView: View {
                 } footer: {
                     Text(screen == .phone
                          ? "Drag to reorder. Switch a tile off to hide it."
-                         : "CarPlay shows these as a simple list you can read at a glance, top to bottom. Nothing on it can be tapped while driving, except the alarm buttons.")
+                         : "CarPlay shows these as tiles, in this order. Touch a tile in the car to see its last 24 hours. Current sensors and voltages show one tile per sensor.")
                 }
 
                 Section {

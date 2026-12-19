@@ -22,7 +22,9 @@ rest), never to the van's monitor directly, so nothing changes on the server.
 - **Settings**: the server address (for example `http://192.168.1.10:8080`),
   appearance (System, Light or Dark), keep the screen on (optionally only
   while charging, for a dashboard mount), link status, and "reconnect monitor".
-- **CarPlay** (driving-task app): a display-only "Van" list, chosen and ordered on the phone, and an
+- **CarPlay** (driving-task app): a "Van" tab of tiles (iOS 26 and later; a list
+  before that), chosen and ordered on the phone. Touch a tile for its last 24
+  hours as a chart, with low, high and average. Also an
   "Alarms" list, refreshed every 3 s. When a new alarm fires, an alert offers
   Snooze 30 m / Dismiss.
 
