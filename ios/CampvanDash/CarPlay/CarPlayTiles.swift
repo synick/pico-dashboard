@@ -1,6 +1,7 @@
 import SwiftUI
 import Charts
 import UIKit
+import CarPlay
 
 /// One tile on the CarPlay dashboard: a reading, the picture drawn for it,
 /// and the history metric its detail screen charts.
@@ -122,41 +123,63 @@ enum CarPlayArt {
     }
 }
 
-/// A tile face: icon, big value and unit, and a bar for levels. The name and
-/// detail line are drawn by CarPlay under the image.
+/// A tile face, top to bottom: icon, big value and unit, name, detail line
+/// and a bar for levels. Everything is drawn here, in its own band, because
+/// CarPlay would lay its own title over the image.
 private struct TileFace: View {
     let tile: CarTile
 
     var body: some View {
         GeometryReader { g in
             let h = g.size.height
-            VStack(alignment: .leading, spacing: h * 0.05) {
+            VStack(alignment: .leading, spacing: 0) {
                 Image(systemName: tile.symbol)
-                    .font(.system(size: h * 0.16, weight: .semibold))
+                    .font(.system(size: h * 0.13, weight: .semibold))
                     .foregroundStyle(tile.color)
-                Spacer(minLength: 0)
+                    .frame(height: h * 0.16, alignment: .topLeading)
+                Spacer(minLength: h * 0.02)
                 // Value and unit as one line that shrinks to fit ("20.1 °C", "991 mbar").
                 (Text(tile.value)
-                    .font(.system(size: h * 0.36, weight: .bold, design: .rounded))
+                    .font(.system(size: h * 0.27, weight: .bold, design: .rounded))
                     .foregroundColor(.white)
                  + Text(" " + tile.unit)
-                    .font(.system(size: h * 0.15, weight: .semibold, design: .rounded))
+                    .font(.system(size: h * 0.11, weight: .semibold, design: .rounded))
                     .foregroundColor(.white.opacity(0.7)))
                     .lineLimit(1)
                     .minimumScaleFactor(0.4)
+                    .frame(height: h * 0.29, alignment: .bottomLeading)
+                Text(tile.name)
+                    .font(.system(size: h * 0.085, weight: .semibold))
+                    .foregroundColor(.white)
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                    .frame(height: h * 0.11, alignment: .leading)
+                Text(tile.detail)
+                    .font(.system(size: h * 0.06, weight: .medium))
+                    .foregroundColor(.white.opacity(0.65))
+                    .lineLimit(2).minimumScaleFactor(0.7)
+                    .frame(height: h * 0.15, alignment: .topLeading)
                 if let f = tile.fraction {
                     Capsule().fill(.white.opacity(0.15))
                         .overlay(alignment: .leading) {
                             Capsule().fill(tile.color)
-                                .frame(width: max(h * 0.08, g.size.width * 0.84 * min(max(f, 0), 1)))
+                                .frame(width: max(h * 0.05, g.size.width * 0.84 * min(max(f, 0), 1)))
                         }
-                        .frame(height: h * 0.07)
+                        .frame(height: h * 0.045)
+                        .padding(.top, h * 0.02)
                 }
             }
-            .padding(h * 0.08)
+            .padding(h * 0.07)
             .frame(width: g.size.width, height: h, alignment: .topLeading)
             .background(Color(white: 0.14))
         }
+    }
+}
+
+@available(iOS 26.0, *)
+extension CPListImageRowItemElement {
+    /// What VoiceOver/Siri says for a tile whose text is inside its picture.
+    func setLabel(_ t: CarTile) {
+        if #available(iOS 26.4, *) { accessibilityLabel = "\(t.name), \(t.value) \(t.unit), \(t.detail)" }
     }
 }
 

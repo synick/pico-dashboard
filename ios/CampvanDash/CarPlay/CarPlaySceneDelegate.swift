@@ -14,6 +14,10 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     private let alarmList = CPListTemplate(title: "Alarms", sections: [])
     private var lastRender = Date.distantPast
     private var currentTiles: [CarTile] = []
+    private var tileRows: [CPListImageRowItem] = []
+    /// The cards shown, in tile order (CPListImageRowItemCardElement, iOS 26+).
+    private var tileCards: [NSObject] = []
+    private var lastStatus: String?
     private var detailTile: CarTile?
     private var detailTemplate: CPListTemplate?
     private var detailPoints: [[Double]]?
@@ -62,24 +66,32 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         lastRender = Date()
         let s = store.snapshot
         var sections: [CPListSection] = []
+        var status: String?
 
         if store.link != .live {
             vanList.emptyViewTitleVariants = [store.link == .notConfigured
                 ? "Set the server address in the app" : "Can't reach the van"]
         } else if !s.online {
+            status = "offline"
             sections.append(CPListSection(items: [item("Monitor offline", "Server can't hear the van's monitor",
                                                        "exclamationmark.triangle")]))
         }
 
         // The order and choice of tiles come from the phone (Arrange tiles).
         if #available(iOS 26.0, *) {
+            let before = tileRows
             sections += tileSections(s)
+            // Same rows and status: the pictures were swapped in place, so
+            // leave the list alone rather than reload it under a touch.
+            let same = status == lastStatus && before.count == tileRows.count
+                && zip(before, tileRows).allSatisfy { $0 === $1 }
+            lastStatus = status
+            if !same || tileRows.isEmpty { vanList.updateSections(sections) }
         } else {
             let rows: [CPListItem] = LayoutStore.shared.visible(.carPlay, s).flatMap { carPlayItems($0, s) }
             if !rows.isEmpty { sections.append(CPListSection(items: rows)) }
+            vanList.updateSections(sections)
         }
-
-        vanList.updateSections(sections)
         refreshDetail()
 
         let alarms = s.alarms.map { a -> CPListItem in
@@ -98,31 +110,61 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
 
     /// Card tiles, up to CPMaximumNumberOfGridImages per row, wrapping onto
     /// more lines. Touching one opens its detail screen.
+    ///
+    /// The name and detail line are drawn into the picture: in full-height
+    /// cards CarPlay lays its own title over the image, on top of the value.
+    /// While the same tiles are showing, only the pictures that changed are
+    /// swapped, so the rows (and a touch on them) are never rebuilt under you.
     @available(iOS 26.0, *)
     private func tileSections(_ s: Snapshot) -> [CPListSection] {
+        let old = currentTiles
         let tiles = CarTile.build(s)
         currentTiles = tiles
-        guard !tiles.isEmpty else { return [] }
+        guard !tiles.isEmpty else { tileRows = []; tileCards = []; return [] }
         let size = CPListImageRowItemCardElement.maximumFullHeightImageSize
         let scale = carScale
+
+        if tiles.map(\.id) == old.map(\.id), let shown = tileCards as? [CPListImageRowItemCardElement],
+           shown.count == tiles.count, !tileRows.isEmpty {
+            for (i, t) in tiles.enumerated() where t != old[i] {
+                shown[i].image = CarPlayArt.tileImage(t, size: size, scale: scale)
+                shown[i].setLabel(t)
+            }
+            return tileRowsSections
+        }
+
         let perRow = max(1, Int(CPMaximumNumberOfGridImages))
         var rows: [CPListImageRowItem] = []
+        var cards: [CPListImageRowItemCardElement] = []
         for start in stride(from: 0, to: tiles.count, by: perRow) {
-            let chunk = Array(tiles[start..<min(start + perRow, tiles.count)])
-            let cards = chunk.map { t in
-                CPListImageRowItemCardElement(image: CarPlayArt.tileImage(t, size: size, scale: scale),
-                                              showsImageFullHeight: true, title: t.name,
-                                              subtitle: t.detail, tintColor: nil)
+            let range = start..<min(start + perRow, tiles.count)
+            let chunk = range.map { i -> CPListImageRowItemCardElement in
+                let t = tiles[i]
+                let card = CPListImageRowItemCardElement(image: CarPlayArt.tileImage(t, size: size, scale: scale),
+                                                         showsImageFullHeight: true, title: nil,
+                                                         subtitle: nil, tintColor: nil)
+                card.setLabel(t)
+                return card
             }
-            let row = CPListImageRowItem(text: nil, cardElements: cards, allowsMultipleLines: true)
+            cards += chunk
+            let row = CPListImageRowItem(text: nil, cardElements: chunk, allowsMultipleLines: true)
+            // Look the tile up when touched, so it is the current one.
             row.listImageRowHandler = { [weak self] _, index, done in
-                if chunk.indices.contains(index) { self?.showDetail(chunk[index]) }
+                guard let self else { return done() }
+                let i = start + index
+                if range.contains(i), self.currentTiles.indices.contains(i) {
+                    self.showDetail(self.currentTiles[i])
+                }
                 done()
             }
             rows.append(row)
         }
-        return [CPListSection(items: rows)]
+        tileRows = rows
+        tileCards = cards
+        return tileRowsSections
     }
+
+    private var tileRowsSections: [CPListSection] { [CPListSection(items: tileRows)] }
 
     private var carScale: CGFloat {
         let s = interfaceController?.carTraitCollection.displayScale ?? 2
@@ -139,8 +181,9 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         detailTemplate = detail
         detailPoints = nil
         detailMessage = "Loading the last 24 hours…"
-        updateDetail()
-        ic.pushTemplate(detail, animated: true, completion: nil)
+        // Push first: updateDetail drops a screen that isn't on the stack.
+        ic.pushTemplate(detail, animated: true) { [weak self] _, _ in self?.updateDetail() }
+        updateDetail(pushing: true)
         let metric = t.metric
         Task { [weak self] in
             do {
@@ -167,9 +210,9 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     }
 
     @available(iOS 26.0, *)
-    private func updateDetail() {
+    private func updateDetail(pushing: Bool = false) {
         guard let t = detailTile, let detail = detailTemplate,
-              interfaceController?.templates.contains(where: { $0 === detail }) ?? true else {
+              pushing || interfaceController?.templates.contains(where: { $0 === detail }) ?? true else {
             detailTile = nil; detailTemplate = nil
             return
         }

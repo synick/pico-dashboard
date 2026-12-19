@@ -47,12 +47,12 @@ final class CarPlayTileTests: XCTestCase {
         let tiles = CarTile.build(s)
         var size = CPListImageRowItemCardElement.maximumFullHeightImageSize
         print("CarPlay card full-height image size:", size, "max per row:", CPMaximumNumberOfGridImages)
-        if size.width < 10 { size = CGSize(width: 160, height: 160) }   // no car attached in tests
+        if size.width < 10 { size = CGSize(width: 165, height: 220) }   // no car attached in tests
         let images = tiles.map { CarPlayArt.tileImage($0, size: size, scale: 2) }
         XCTAssertTrue(images.allSatisfy { $0.size.width > 0 })
         let cards = zip(tiles, images).map {
-            CPListImageRowItemCardElement(image: $1, showsImageFullHeight: true, title: $0.name,
-                                          subtitle: $0.detail, tintColor: nil)
+            CPListImageRowItemCardElement(image: $1, showsImageFullHeight: true, title: nil,
+                                          subtitle: nil, tintColor: nil)
         }
         let row = CPListImageRowItem(text: nil, cardElements: cards, allowsMultipleLines: true)
         XCTAssertEqual(row.elements.count, min(cards.count, Int(CPMaximumNumberOfGridImages)))
